@@ -1,0 +1,94 @@
+# Personal Reminder App / AI Implementation (Muse)
+
+This is a personal Android reminder app that I am building for a problem I have as a student.
+
+Last semester, I sometimes submitted tasks late because I did not notice assignments posted in Google Classroom. I also do not always have mobile load, so a normal online notification is not enough for me. I need reminders that are saved on my phone first, then alarm me even when I have no internet.
+
+This is a personal project. I am building it to solve my own problem and to learn native Android development properly.
+
+## What the app does
+
+The app is planned to work with my personal AI assistant. The assistant watches my school email, class calendars, and important personal email. When a new task appears, routine work can be prepared for me in a separate chat. The app then reminds me to review it before the deadline.
+
+The app itself is the alarm and reminder surface on my phone. It syncs reminders while I am on Wi-Fi, stores them locally, and fires alarms offline.
+
+I still review and submit my own school work. The app does not submit anything for me.
+
+## Features
+
+- Home screen with a working analog clock and upcoming reminders
+- Calendar screen for seeing deadlines and events by date
+- Add screen for manual reminders
+- Tasks screen for checking finished work and stopping alarms
+- Settings screen for alarm sound and autopilot rules
+- Full screen alarm screen for urgent deadlines
+- Jarvis style voice alarm option
+- Custom alarm sound from my own files, copied into the app storage
+- Toast messages that drop from the top of the screen
+- Icon only bottom navigation with Add in the center
+- Clean glass style design with pink and lavender colors
+
+## Tech stack
+
+- Kotlin
+- Jetpack Compose
+- Material 3
+- Android Studio
+- Google Calendar sync for version 1
+- ElevenLabs for the Jarvis style voice and alarm sounds
+
+I chose native Android instead of a web wrapped app because alarms, lock screen behavior, exact timing, and offline reliability are important for this project.
+
+## How to run
+
+1. Clone this repository.
+2. Open the project folder in Android Studio.
+3. Wait for Gradle sync to finish.
+4. Connect an Android phone with USB debugging, or start an emulator.
+5. Press Run.
+
+The first Gradle sync needs internet because Android Studio will download the project libraries.
+
+## Project structure
+
+```text
+app/src/main/java/com/augi/kyutreminder/
+  MainActivity.kt
+  data/
+  ui/
+    home/
+    calendar/
+    add/
+    tasks/
+    settings/
+    alarm/
+    components/
+    theme/
+```
+
+The files are split by screen and by concern. This keeps the project easier to read and easier to fix when I see a UI problem.
+
+## Current status
+
+Checkpoint 1 is the project skeleton and the full UI design with sample data.
+
+Done in this checkpoint:
+
+- Native Kotlin and Jetpack Compose project setup
+- Home, Calendar, Add, Tasks, Settings, and Alarm screens
+- Working analog clock
+- Sticky screen headers and sticky bottom navigation
+- Toast messages from the top
+- Remove task flow with confirm and undo
+- Alarm sound settings design
+
+Next checkpoints:
+
+- Local database for real reminders
+- Real alarm scheduling and sound playback
+- Google Calendar sign in and sync
+- Final polish and APK build
+
+## Notes
+
+This app is made for my personal use. It is not a school submission system and it does not turn in work for me. It only helps me notice deadlines early, review prepared work, and submit on time.

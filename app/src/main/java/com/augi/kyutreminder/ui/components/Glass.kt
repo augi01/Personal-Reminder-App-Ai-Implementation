@@ -1,0 +1,81 @@
+package com.augi.kyutreminder.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+
+// Background with soft pink and lavender color washes.
+// Glass cards need color behind them or the effect will not show.
+@Composable
+fun MeshBackground(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(
+                Brush.linearGradient(
+                    listOf(
+                        Color(0xFFFDF7FB),
+                        Color(0xFFF4F1FF),
+                        Color(0xFFFFF6F0)
+                    )
+                )
+            )
+    ) {
+        // Soft color washes behind the glass cards.
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.radialGradient(
+                        listOf(Color(0x66FF96B4), Color.Transparent),
+                        radius = 900f
+                    )
+                )
+        )
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.radialGradient(
+                        listOf(Color(0x55C4B5FD), Color.Transparent),
+                        radius = 1100f
+                    )
+                )
+        )
+        content()
+    }
+}
+
+// Fake glass card. Real backdrop blur is heavy on some phones,
+// so I use a white gradient, a light border, and a soft shadow instead.
+fun Modifier.glassCard(corner: Dp = 26.dp): Modifier {
+    val shape = RoundedCornerShape(corner)
+    return this
+        .shadow(
+            elevation = 14.dp,
+            shape = shape,
+            ambientColor = Color(0xFF5A3C78).copy(alpha = 0.18f),
+            spotColor = Color(0xFF5A3C78).copy(alpha = 0.18f)
+        )
+        .clip(shape)
+        .background(
+            Brush.linearGradient(
+                listOf(
+                    Color.White.copy(alpha = 0.68f),
+                    Color.White.copy(alpha = 0.38f),
+                    Color.White.copy(alpha = 0.28f)
+                )
+            )
+        )
+        .border(1.dp, Color.White.copy(alpha = 0.78f), shape)
+}
