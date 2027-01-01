@@ -131,11 +131,11 @@ fun KyutApp(startScreen: KyutScreen = KyutScreen.Home) {
             when (screen) {
                 KyutScreen.Home -> HomeScreen(
                     reminders = reminders,
-                    onBellClick = { screen = KyutScreen.Alarm }
+                    onProfileClick = { screen = KyutScreen.Settings }
                 )
                 KyutScreen.Calendar -> CalendarScreen(
                     reminders = reminders,
-                    onSyncClick = { toast = "Kyut syncs this calendar while you are on Wi-Fi." }
+                    onProfileClick = { screen = KyutScreen.Settings }
                 )
                 KyutScreen.Add -> AddScreen(
                     onSave = { reminder: Reminder ->

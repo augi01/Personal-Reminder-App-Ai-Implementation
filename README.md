@@ -20,7 +20,8 @@ I still review and submit my own school work. The app does not submit anything f
 - Calendar screen for seeing deadlines and events by date
 - Add screen for manual reminders
 - Tasks screen for checking finished work and stopping alarms
-- Settings screen for alarm sound and autopilot rules
+- Settings screen for alarm sound and autopilot rules, with permissions, test alarm, and calendar sync tucked into a collapsible More settings section at the bottom
+- Profile initial avatar in the Home and Calendar headers, opens Settings
 - Full screen alarm screen for urgent deadlines
 - Alarm sounds: classic bell, gentle chime, or a custom file
 - Custom alarm sound from my own files, copied into the app storage

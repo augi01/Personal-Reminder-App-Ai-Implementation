@@ -19,15 +19,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -35,6 +33,7 @@ import com.augi.kyutreminder.ui.theme.CoralPink
 import com.augi.kyutreminder.ui.theme.FaintInk
 import com.augi.kyutreminder.ui.theme.Ink
 import com.augi.kyutreminder.ui.theme.MutedInk
+import com.augi.kyutreminder.ui.theme.SoftPink
 
 // Shared header for every screen. Screens keep this outside the
 // scrolling list so it stays sticky on top.
@@ -43,7 +42,7 @@ fun ScreenHeader(
     eyebrow: String,
     title: String,
     showMascot: Boolean = false,
-    onBellClick: (() -> Unit)? = null
+    onProfileClick: (() -> Unit)? = null
 ) {
     Row(
         modifier = Modifier
@@ -58,25 +57,32 @@ fun ScreenHeader(
             Text(eyebrow, color = FaintInk, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
             Text(title, color = Ink, style = MaterialTheme.typography.titleLarge)
         }
-        if (onBellClick != null) {
-            Box(
-                modifier = Modifier
-                    .size(50.dp)
-                    .glassCard(17.dp)
-                    .clickable { onBellClick() },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(Icons.Outlined.Notifications, contentDescription = "Notifications", tint = Ink)
-                Box(
-                    Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(top = 11.dp, end = 12.dp)
-                        .size(9.dp)
-                        .clip(CircleShape)
-                        .background(CoralPink)
-                )
-            }
+        if (onProfileClick != null) {
+            ProfileAvatar(onClick = onProfileClick)
         }
+    }
+}
+
+// My profile avatar in the header. Coral circle with my
+// initial. Tapping it opens Settings.
+@Composable
+fun ProfileAvatar(onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(50.dp)
+            .clip(CircleShape)
+            .background(
+                Brush.linearGradient(listOf(CoralPink, SoftPink))
+            )
+            .clickable { onClick() },
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            "A",
+            color = Color.White,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold
+        )
     }
 }
 

@@ -70,7 +70,7 @@ private const val MONTH_RANGE = 12L
 // day lists that day below. Coming next always shows the
 // upcoming reminders, whatever month is on screen.
 @Composable
-fun CalendarScreen(reminders: List<Reminder>, onSyncClick: () -> Unit) {
+fun CalendarScreen(reminders: List<Reminder>, onProfileClick: () -> Unit) {
     val today = remember { LocalDate.now() }
     val currentMonth = remember { YearMonth.from(today) }
     var displayedMonth by remember { mutableStateOf(currentMonth) }
@@ -122,7 +122,7 @@ fun CalendarScreen(reminders: List<Reminder>, onSyncClick: () -> Unit) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader(ReminderFormat.monthTitle(headerCalendar), "Calendar", onBellClick = onSyncClick)
+        ScreenHeader(ReminderFormat.monthTitle(headerCalendar), "Calendar", onProfileClick = onProfileClick)
         LazyColumn(contentPadding = PaddingValues(bottom = 8.dp)) {
             item {
                 Column(

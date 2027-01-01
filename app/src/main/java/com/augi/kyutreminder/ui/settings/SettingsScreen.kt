@@ -9,6 +9,12 @@ import android.provider.OpenableColumns
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -28,6 +34,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.Icon
@@ -46,6 +53,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -97,6 +105,9 @@ fun SettingsScreen(showToast: (String) -> Unit) {
     var essays by remember { mutableStateOf(true) }
     var companyMail by remember { mutableStateOf(true) }
     var submit by remember { mutableStateOf(false) }
+    // More settings stays closed so the top of Settings
+    // looks clean. Permissions and sync live inside it.
+    var moreOpen by remember { mutableStateOf(false) }
 
     // Pick a sound from my files. The file gets copied into
     // the app storage, so deleting the original is fine.
@@ -252,164 +263,6 @@ fun SettingsScreen(showToast: (String) -> Unit) {
                     AlarmPrefs.setVibration(context, it)
                     showToast(if (it) "Turned on, sir." else "Turned off, sir.")
                 }
-                // Small test alarm button. Kept small on purpose,
-                // it is only for checking sound and permissions.
-                // It rings for real in 10 seconds.
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 22.dp),
-                    horizontalArrangement = Arrangement.End
-                ) {
-                    TextButton(onClick = {
-                        if (Build.VERSION.SDK_INT >= 33 &&
-                            ContextCompat.checkSelfPermission(
-                                context,
-                                Manifest.permission.POST_NOTIFICATIONS
-                            ) != PackageManager.PERMISSION_GRANTED
-                        ) {
-                            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        } else {
-                            startTestAlarm(context, showToast) { intent ->
-                                settingsPage.launch(intent)
-                            }
-                        }
-                    }) {
-                        Text("Test alarm", color = CoralPink, fontWeight = FontWeight.Bold)
-                    }
-                }
-
-                // Permission status, so I can see exactly what is
-                // missing when the alarm does not pop up by itself.
-                // Tapping a not allowed line opens its settings page.
-                // permissionRefresh in the key forces a re-check
-                // after coming back from system settings.
-                val notificationsOn = remember(permissionRefresh) {
-                    NotificationHelper.notificationsEnabled(context)
-                }
-                val fullScreenOn = remember(permissionRefresh) {
-                    NotificationHelper.canUseFullScreenIntent(context)
-                }
-                val exactOn = remember(permissionRefresh) {
-                    AlarmScheduler.canScheduleExact(context)
-                }
-                PermissionStatusRow(
-                    label = "Notifications",
-                    allowed = notificationsOn,
-                    allowedText = "on",
-                    blockedText = "off, tap to allow"
-                ) {
-                    settingsPage.launch(appNotificationSettingsIntent(context))
-                }
-                PermissionStatusRow(
-                    label = "Full-screen alarm pop-up",
-                    allowed = fullScreenOn,
-                    allowedText = "allowed",
-                    blockedText = "not allowed, tap to allow"
-                ) {
-                    if (Build.VERSION.SDK_INT >= 34) {
-                        settingsPage.launch(fullScreenSettingsIntent(context))
-                    }
-                }
-                PermissionStatusRow(
-                    label = "Exact alarms",
-                    allowed = exactOn,
-                    allowedText = "allowed",
-                    blockedText = "not allowed, tap to allow"
-                ) {
-                    if (Build.VERSION.SDK_INT >= 31) {
-                        settingsPage.launch(exactAlarmSettingsIntent(context))
-                    }
-                }
-
-                // Phone brand settings can still block the pop-up
-                // even when every permission above is allowed.
-                Text(
-                    text = "If the alarm still does not pop up by itself, set this app " +
-                        "battery to Unrestricted and allow pop-up windows and " +
-                        "autostart in your phone settings.",
-                    color = Ink.copy(alpha = 0.62f),
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp)
-                )
-
-                SectionTitle("Google Calendar sync")
-                val calendarAllowed = remember(permissionRefresh, syncRefresh) {
-                    CalendarSync.hasPermission(context)
-                }
-                PermissionStatusRow(
-                    label = "Calendar permission",
-                    allowed = calendarAllowed,
-                    allowedText = "allowed",
-                    blockedText = "not allowed, tap to allow"
-                ) {
-                    calendarPermission.launch(Manifest.permission.READ_CALENDAR)
-                }
-                // Which calendar was found, and when sync last ran.
-                val foundName = remember(permissionRefresh, syncRefresh) {
-                    if (calendarAllowed) {
-                        CalendarSync.findCalendar(context)?.second
-                            ?: CalendarSync.lastCalendarName(context)
-                    } else {
-                        null
-                    }
-                }
-                val lastSync = remember(syncRefresh) {
-                    CalendarSync.lastSyncMillis(context)
-                }
-                Text(
-                    text = when {
-                        !calendarAllowed ->
-                            "Allow calendar permission so tasks kyut writes " +
-                                "in Google Calendar can reach this app."
-                        foundName != null ->
-                            "Calendar found: " + foundName +
-                                ". Tasks from kyut import here and arm offline alarms."
-                        else ->
-                            "Kyut Reminders calendar not found yet. Check that your " +
-                                "personal Google account calendar sync is on and the " +
-                                "calendar is visible in the Google Calendar app."
-                    },
-                    color = Ink.copy(alpha = 0.62f),
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 4.dp)
-                )
-                Text(
-                    text = if (lastSync > 0L) {
-                        "Last synced " + SimpleDateFormat(
-                            "MMM d, h:mm a", Locale.getDefault()
-                        ).format(Date(lastSync)) + ". Syncs on open and every hour."
-                    } else {
-                        "Not synced yet. Syncs on open and every hour."
-                    },
-                    color = Ink.copy(alpha = 0.62f),
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 4.dp)
-                )
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 22.dp),
-                    horizontalArrangement = Arrangement.End
-                ) {
-                    TextButton(
-                        enabled = !syncing,
-                        onClick = {
-                            if (calendarAllowed) {
-                                runSync()
-                            } else {
-                                calendarPermission.launch(Manifest.permission.READ_CALENDAR)
-                            }
-                        }
-                    ) {
-                        Text(
-                            if (syncing) "Syncing" else "Sync now",
-                            color = CoralPink,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-
                 SectionTitle("Autopilot rules")
                 ToggleRow("Routine school tasks", "Start automatically in a side chat", routine) {
                     routine = it
@@ -426,6 +279,209 @@ fun SettingsScreen(showToast: (String) -> Unit) {
                 ToggleRow("Submit anything for you", "Never. You review and submit", submit) {
                     submit = it
                     showToast(if (it) "Turned on, sir." else "Turned off, sir.")
+                }
+                // Everything technical lives in here, closed by
+                // default, so Settings stays clean up top.
+                Spacer(Modifier.height(22.dp))
+                val chevronTurn by animateFloatAsState(
+                    targetValue = if (moreOpen) 180f else 0f,
+                    label = "moreSettingsChevron"
+                )
+                Row(
+                    modifier = Modifier
+                        .padding(horizontal = 22.dp, vertical = 7.dp)
+                        .fillMaxWidth()
+                        .glassCard(26.dp)
+                        .clickable { moreOpen = !moreOpen }
+                        .padding(18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "More settings",
+                            color = Ink,
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        MutedText("Alarm permissions, test alarm, calendar sync")
+                    }
+                    Icon(
+                        Icons.Filled.KeyboardArrowDown,
+                        contentDescription = if (moreOpen) "Close more settings" else "Open more settings",
+                        tint = CoralPink,
+                        modifier = Modifier
+                            .size(28.dp)
+                            .rotate(chevronTurn)
+                    )
+                }
+                AnimatedVisibility(
+                    visible = moreOpen,
+                    enter = expandVertically() + fadeIn(),
+                    exit = shrinkVertically() + fadeOut()
+                ) {
+                    Column {
+                        SectionTitle("Alarm permissions")
+                        // Permission status, so I can see exactly what is
+                        // missing when the alarm does not pop up by itself.
+                        // Tapping a not allowed line opens its settings page.
+                        // permissionRefresh in the key forces a re-check
+                        // after coming back from system settings.
+                        val notificationsOn = remember(permissionRefresh) {
+                            NotificationHelper.notificationsEnabled(context)
+                        }
+                        val fullScreenOn = remember(permissionRefresh) {
+                            NotificationHelper.canUseFullScreenIntent(context)
+                        }
+                        val exactOn = remember(permissionRefresh) {
+                            AlarmScheduler.canScheduleExact(context)
+                        }
+                        PermissionStatusRow(
+                            label = "Notifications",
+                            allowed = notificationsOn,
+                            allowedText = "on",
+                            blockedText = "off, tap to allow"
+                        ) {
+                            settingsPage.launch(appNotificationSettingsIntent(context))
+                        }
+                        PermissionStatusRow(
+                            label = "Full-screen alarm pop-up",
+                            allowed = fullScreenOn,
+                            allowedText = "allowed",
+                            blockedText = "not allowed, tap to allow"
+                        ) {
+                            if (Build.VERSION.SDK_INT >= 34) {
+                                settingsPage.launch(fullScreenSettingsIntent(context))
+                            }
+                        }
+                        PermissionStatusRow(
+                            label = "Exact alarms",
+                            allowed = exactOn,
+                            allowedText = "allowed",
+                            blockedText = "not allowed, tap to allow"
+                        ) {
+                            if (Build.VERSION.SDK_INT >= 31) {
+                                settingsPage.launch(exactAlarmSettingsIntent(context))
+                            }
+                        }
+
+                        // Phone brand settings can still block the pop-up
+                        // even when every permission above is allowed.
+                        Text(
+                            text = "If the alarm still does not pop up by itself, set this app " +
+                                "battery to Unrestricted and allow pop-up windows and " +
+                                "autostart in your phone settings.",
+                            color = Ink.copy(alpha = 0.62f),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp)
+                        )
+
+                        // Small test alarm button. Kept small on purpose,
+                        // it is only for checking sound and permissions.
+                        // It rings for real in 10 seconds.
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 22.dp),
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            TextButton(onClick = {
+                                if (Build.VERSION.SDK_INT >= 33 &&
+                                    ContextCompat.checkSelfPermission(
+                                        context,
+                                        Manifest.permission.POST_NOTIFICATIONS
+                                    ) != PackageManager.PERMISSION_GRANTED
+                                ) {
+                                    notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else {
+                                    startTestAlarm(context, showToast) { intent ->
+                                        settingsPage.launch(intent)
+                                    }
+                                }
+                            }) {
+                                Text("Test alarm", color = CoralPink, fontWeight = FontWeight.Bold)
+                            }
+                        }
+
+                        SectionTitle("Google Calendar sync")
+                        val calendarAllowed = remember(permissionRefresh, syncRefresh) {
+                            CalendarSync.hasPermission(context)
+                        }
+                        PermissionStatusRow(
+                            label = "Calendar permission",
+                            allowed = calendarAllowed,
+                            allowedText = "allowed",
+                            blockedText = "not allowed, tap to allow"
+                        ) {
+                            calendarPermission.launch(Manifest.permission.READ_CALENDAR)
+                        }
+                        // Which calendar was found, and when sync last ran.
+                        val foundName = remember(permissionRefresh, syncRefresh) {
+                            if (calendarAllowed) {
+                                CalendarSync.findCalendar(context)?.second
+                                    ?: CalendarSync.lastCalendarName(context)
+                            } else {
+                                null
+                            }
+                        }
+                        val lastSync = remember(syncRefresh) {
+                            CalendarSync.lastSyncMillis(context)
+                        }
+                        Text(
+                            text = when {
+                                !calendarAllowed ->
+                                    "Allow calendar permission so tasks kyut writes " +
+                                        "in Google Calendar can reach this app."
+                                foundName != null ->
+                                    "Calendar found: " + foundName +
+                                        ". Tasks from kyut import here and arm offline alarms."
+                                else ->
+                                    "Kyut Reminders calendar not found yet. Check that your " +
+                                        "personal Google account calendar sync is on and the " +
+                                        "calendar is visible in the Google Calendar app."
+                            },
+                            color = Ink.copy(alpha = 0.62f),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(horizontal = 22.dp, vertical = 4.dp)
+                        )
+                        Text(
+                            text = if (lastSync > 0L) {
+                                "Last synced " + SimpleDateFormat(
+                                    "MMM d, h:mm a", Locale.getDefault()
+                                ).format(Date(lastSync)) + ". Syncs on open and every hour."
+                            } else {
+                                "Not synced yet. Syncs on open and every hour."
+                            },
+                            color = Ink.copy(alpha = 0.62f),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(horizontal = 22.dp, vertical = 4.dp)
+                        )
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 22.dp),
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            TextButton(
+                                enabled = !syncing,
+                                onClick = {
+                                    if (calendarAllowed) {
+                                        runSync()
+                                    } else {
+                                        calendarPermission.launch(Manifest.permission.READ_CALENDAR)
+                                    }
+                                }
+                            ) {
+                                Text(
+                                    if (syncing) "Syncing" else "Sync now",
+                                    color = CoralPink,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+
+                    }
                 }
                 BottomSpacer()
             }

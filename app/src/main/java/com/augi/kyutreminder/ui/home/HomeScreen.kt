@@ -49,13 +49,13 @@ import com.augi.kyutreminder.ui.theme.Peach
 // Home screen. Clock card on top, then upcoming reminders
 // from the local database.
 @Composable
-fun HomeScreen(reminders: List<Reminder>, onBellClick: () -> Unit) {
+fun HomeScreen(reminders: List<Reminder>, onProfileClick: () -> Unit) {
     val upcoming = reminders.filter { !it.done }
     val next = upcoming.firstOrNull()
 
     Column(Modifier.fillMaxSize()) {
         // Header is outside the LazyColumn so it stays sticky.
-        ScreenHeader("Good day, sir", "Kyut Reminder", showMascot = true, onBellClick = onBellClick)
+        ScreenHeader("Good day, sir", "Kyut Reminder", showMascot = true, onProfileClick = onProfileClick)
         LazyColumn(contentPadding = PaddingValues(bottom = 8.dp)) {
             item {
                 Column(
