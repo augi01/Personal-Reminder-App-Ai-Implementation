@@ -479,14 +479,23 @@ fun SettingsScreen(showToast: (String) -> Unit) {
                         ) {
                             requestCalendarPermission()
                         }
-                        // Which calendar was found, and when sync last ran.
-                        val foundName = remember(permissionRefresh, syncRefresh) {
+                        // Which calendar was matched on this phone.
+                        // No stale fallback on purpose. If it is
+                        // not found now, Settings must say so and
+                        // show the diagnostics list below.
+                        val matchedCalendar = remember(permissionRefresh, syncRefresh) {
                             if (calendarReadAllowed) {
-                                CalendarSync.findCalendar(context)?.second
-                                    ?: CalendarSync.lastCalendarName(context)
+                                CalendarSync.matchedCalendar(context)
                             } else {
                                 null
                             }
+                        }
+                        val foundName = matchedCalendar?.name
+                        // Every calendar the phone sees, saved by
+                        // the scan above. Screenshot material when
+                        // the Kyut Reminders calendar is missing.
+                        val calendarsOnPhone = remember(permissionRefresh, syncRefresh) {
+                            CalendarSync.calendarDiagnostics(context)
                         }
                         val lastSync = remember(syncRefresh) {
                             CalendarSync.lastSyncMillis(context)
@@ -497,13 +506,16 @@ fun SettingsScreen(showToast: (String) -> Unit) {
                                     "Allow calendar read and write so tasks kyut writes " +
                                         "in Google Calendar can reach this app, and " +
                                         "removing a synced task deletes its event too."
-                                !calendarAllowed ->
-                                    "Read is allowed, write is not. Tasks sync in, but " +
-                                        "removing one here will not delete its calendar " +
-                                        "event. Tap the line above to allow write."
                                 foundName != null ->
                                     "Calendar found: " + foundName +
-                                        ". Tasks from kyut import here and arm offline alarms."
+                                        ". Tasks from kyut import here and arm offline alarms." +
+                                        if (!calendarAllowed) {
+                                            " Write is not allowed yet, so removing a " +
+                                                "synced task here will not delete its " +
+                                                "calendar event. Tap the line above to allow it."
+                                        } else {
+                                            ""
+                                        }
                                 else ->
                                     "Kyut Reminders calendar not found yet. Check that your " +
                                         "personal Google account calendar sync is on and the " +
@@ -513,6 +525,36 @@ fun SettingsScreen(showToast: (String) -> Unit) {
                             style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.padding(horizontal = 22.dp, vertical = 4.dp)
                         )
+                        // Matched, but Google is not delivering new
+                        // events for it to this phone. The app still
+                        // reads what is already here. This switch
+                        // lives in Google Calendar, not in this app.
+                        if (matchedCalendar != null && !matchedCalendar.syncEvents) {
+                            Text(
+                                text = "Warning, sir: calendar sync is off for " +
+                                    foundName.orEmpty() +
+                                    " in Google Calendar settings, so new tasks " +
+                                    "from kyut may not reach this phone. Open " +
+                                    "Google Calendar, go to Settings, tap that " +
+                                    "calendar, and turn Sync on.",
+                                color = Color(0xFFC2184F),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 22.dp, vertical = 4.dp)
+                            )
+                        }
+                        // Not found. Show exactly what the phone
+                        // calendar storage sees, with sync flags,
+                        // so one screenshot explains the problem.
+                        if (calendarReadAllowed && matchedCalendar == null) {
+                            Text(
+                                text = "Calendars on this phone: " +
+                                    (calendarsOnPhone ?: "none found") + ".",
+                                color = Ink.copy(alpha = 0.62f),
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.padding(horizontal = 22.dp, vertical = 4.dp)
+                            )
+                        }
                         Text(
                             text = "Sync is automatic: on open, when the calendar " +
                                 "changes, and every 15 minutes in the background. " +

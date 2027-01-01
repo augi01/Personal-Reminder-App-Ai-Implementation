@@ -37,6 +37,8 @@ object CalendarSync {
     private const val PREFS = "kyut_sync"
     private const val KEY_LAST_SYNC = "last_sync_millis"
     private const val KEY_CALENDAR_NAME = "calendar_name"
+    private const val KEY_CALENDAR_SYNC_ON = "calendar_sync_on"
+    private const val KEY_CALENDAR_DIAGNOSTICS = "calendar_diagnostics"
     private const val KEY_TOMBSTONES = "removed_source_event_ids"
     private const val WINDOW_DAYS = 60L
     private const val DAY_MILLIS = 24 * 60 * 60 * 1000L
@@ -128,29 +130,122 @@ object CalendarSync {
             .getString(KEY_CALENDAR_NAME, null)
     }
 
-    // Finds the Kyut Reminders calendar on this phone.
-    // Returns its id and display name, or null if the phone
-    // has not synced it yet.
-    fun findCalendar(context: Context): Pair<Long, String>? {
-        if (!hasPermission(context)) return null
+    // Was sync on for the matched calendar at last sync.
+    fun lastCalendarSyncOn(context: Context): Boolean {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_CALENDAR_SYNC_ON, false)
+    }
+
+    // One calendar the phone calendar storage knows about.
+    // Sync events off means Google is not delivering new
+    // events for it to this phone. Visible off only means
+    // it is hidden in calendar apps, events can still sync.
+    data class CalendarInfo(
+        val id: Long,
+        val name: String,
+        val accountName: String,
+        val accountType: String,
+        val syncEvents: Boolean,
+        val visible: Boolean
+    )
+
+    // Plain list of every calendar on this phone, saved
+    // during the last scan. Settings shows it when the
+    // Kyut Reminders calendar is not found, so a screenshot
+    // shows exactly what the phone sees.
+    fun calendarDiagnostics(context: Context): String? {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_CALENDAR_DIAGNOSTICS, null)
+    }
+
+    // Reads every calendar on the phone, any account.
+    // Also saves the diagnostics list for Settings.
+    fun calendarsOnPhone(context: Context): List<CalendarInfo> {
+        if (!hasPermission(context)) return emptyList()
         val projection = arrayOf(
             CalendarContract.Calendars._ID,
-            CalendarContract.Calendars.CALENDAR_DISPLAY_NAME
+            CalendarContract.Calendars.CALENDAR_DISPLAY_NAME,
+            CalendarContract.Calendars.ACCOUNT_NAME,
+            CalendarContract.Calendars.ACCOUNT_TYPE,
+            CalendarContract.Calendars.SYNC_EVENTS,
+            CalendarContract.Calendars.VISIBLE
         )
-        // Any account is fine, the name is what matters.
-        val selection = CalendarContract.Calendars.CALENDAR_DISPLAY_NAME + " = ?"
-        context.contentResolver.query(
-            CalendarContract.Calendars.CONTENT_URI,
-            projection,
-            selection,
-            arrayOf(CALENDAR_NAME),
-            null
-        )?.use { cursor ->
-            if (cursor.moveToFirst()) {
-                return cursor.getLong(0) to (cursor.getString(1) ?: CALENDAR_NAME)
+        val result = ArrayList<CalendarInfo>()
+        try {
+            context.contentResolver.query(
+                CalendarContract.Calendars.CONTENT_URI,
+                projection,
+                null,
+                null,
+                CalendarContract.Calendars.CALENDAR_DISPLAY_NAME + " ASC"
+            )?.use { cursor ->
+                while (cursor.moveToNext()) {
+                    val name = cursor.getString(1)?.trim().orEmpty()
+                    if (name.isEmpty()) continue
+                    result.add(
+                        CalendarInfo(
+                            id = cursor.getLong(0),
+                            name = name,
+                            accountName = cursor.getString(2).orEmpty(),
+                            accountType = cursor.getString(3).orEmpty(),
+                            syncEvents = cursor.getInt(4) == 1,
+                            visible = cursor.getInt(5) == 1
+                        )
+                    )
+                }
+            }
+        } catch (e: Exception) {
+            // Provider refused the query. Empty list, and
+            // the diagnostics below will say none found.
+        }
+        saveDiagnostics(context, result)
+        return result
+    }
+
+    private fun saveDiagnostics(context: Context, calendars: List<CalendarInfo>) {
+        val text = if (calendars.isEmpty()) {
+            "none found"
+        } else {
+            calendars.joinToString(", ") { calendar ->
+                calendar.name +
+                    if (calendar.syncEvents) " (sync on)" else " (sync off)"
             }
         }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_CALENDAR_DIAGNOSTICS, text)
+            .apply()
+    }
+
+    // Finds the calendar kyut writes tasks into. The exact
+    // name wins. If the phone stored it under a slightly
+    // different name, fall back to any name with kyut in
+    // it, then any name with reminder in it. Inside each
+    // group, a calendar with sync on and visible wins.
+    // Returns null if nothing matches at all.
+    fun matchedCalendar(context: Context): CalendarInfo? {
+        val calendars = calendarsOnPhone(context)
+        val groups = listOf(
+            calendars.filter { it.name == CALENDAR_NAME },
+            calendars.filter { it.name.lowercase().contains("kyut") },
+            calendars.filter { it.name.lowercase().contains("reminder") }
+        )
+        for (group in groups) {
+            if (group.isEmpty()) continue
+            return group.sortedWith(
+                compareByDescending<CalendarInfo> { it.syncEvents }
+                    .thenByDescending { it.visible }
+                    .thenBy { it.name.lowercase() }
+            ).first()
+        }
         return null
+    }
+
+    // Short version of matchedCalendar for callers that
+    // only need the id and display name.
+    fun findCalendar(context: Context): Pair<Long, String>? {
+        val matched = matchedCalendar(context) ?: return null
+        return matched.id to matched.name
     }
 
     // Main sync. Safe to call often, it only changes rows
@@ -161,12 +256,16 @@ object CalendarSync {
             return@withContext SyncResult(false, false, null, 0, 0, 0)
         }
 
-        val calendar = findCalendar(appContext)
+        val calendar = matchedCalendar(appContext)
         if (calendar == null) {
-            saveSyncState(appContext, null)
+            saveSyncState(appContext, null, false)
             return@withContext SyncResult(true, false, null, 0, 0, 0)
         }
-        val (calendarId, calendarName) = calendar
+        // Even with sync events off, read what is already
+        // on the phone. Settings warns about the sync flag
+        // so I can turn it on in Google Calendar.
+        val calendarId = calendar.id
+        val calendarName = calendar.name
 
         val events = readEvents(appContext, calendarId)
         val dao = KyutDatabase.get(appContext).reminderDao()
@@ -236,7 +335,7 @@ object CalendarSync {
             }
         }
 
-        saveSyncState(appContext, calendarName)
+        saveSyncState(appContext, calendarName, calendar.syncEvents)
         SyncResult(true, true, calendarName, imported, updated, removed)
     }
 
@@ -261,11 +360,16 @@ object CalendarSync {
             old.alarmStyle != new.alarmStyle
     }
 
-    private fun saveSyncState(context: Context, calendarName: String?) {
+    private fun saveSyncState(
+        context: Context,
+        calendarName: String?,
+        syncEvents: Boolean
+    ) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit()
             .putLong(KEY_LAST_SYNC, System.currentTimeMillis())
             .putString(KEY_CALENDAR_NAME, calendarName)
+            .putBoolean(KEY_CALENDAR_SYNC_ON, syncEvents)
             .apply()
     }
 

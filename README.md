@@ -92,6 +92,7 @@ Done so far:
 - Imported tasks arm offline alarms, done tasks do not come back, deleted events are removed
 - Removing a synced task deletes its calendar event too, and it does not sync back or duplicate
 - Sync is automatic on app open, on resume, when the calendar changes, and every 15 minutes in the background. Sync now only forces it right away
+- Calendar discovery scans every calendar on the phone and matches the Kyut Reminders name with fallbacks. If it is not found, Settings lists the calendars the phone sees with their sync flags, and warns when sync is off for the matched calendar
 - Alarm takes the whole screen even when the phone is unlocked, through a foreground service
 - Display over other apps workaround so Xiaomi and Redmi phones let the alarm screen open while the phone is in use, with a last alarm launch note in Settings
 - Calendar pages between months with chevrons or swipe, with a Today button to jump back
