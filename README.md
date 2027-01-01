@@ -37,7 +37,7 @@ I still review and submit my own school work. The app does not submit anything f
 - Room local database
 - Android Studio
 - Google Calendar sync through the phone calendar provider, no API key needed
-- WorkManager for hourly background sync
+- WorkManager for background sync every 15 minutes
 
 I chose native Android instead of a web wrapped app because alarms, lock screen behavior, exact timing, and offline reliability are important for this project.
 
@@ -90,7 +90,8 @@ Done so far:
 - Alarms restored after the phone restarts
 - Sync from a Google calendar named Kyut Reminders, read through the phone calendar provider
 - Imported tasks arm offline alarms, done tasks do not come back, deleted events are removed
-- Sync on app open, on resume, every hour in the background, and with a Sync now button
+- Removing a synced task deletes its calendar event too, and it does not sync back or duplicate
+- Sync is automatic on app open, on resume, when the calendar changes, and every 15 minutes in the background. Sync now only forces it right away
 - Alarm takes the whole screen even when the phone is unlocked, through a foreground service
 - Display over other apps workaround so Xiaomi and Redmi phones let the alarm screen open while the phone is in use, with a last alarm launch note in Settings
 - Calendar pages between months with chevrons or swipe, with a Today button to jump back

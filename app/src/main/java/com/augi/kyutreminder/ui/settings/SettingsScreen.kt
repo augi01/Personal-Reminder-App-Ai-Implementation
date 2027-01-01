@@ -179,19 +179,38 @@ fun SettingsScreen(showToast: (String) -> Unit) {
         }
     }
 
-    // Calendar permission. Asked here in Settings only,
-    // so first launch stays calm. Denied is fine, the app
-    // still works with manual reminders.
+    // Calendar permissions, read and write together. Read
+    // imports tasks from kyut. Write deletes the calendar
+    // event when I remove a synced task in the app.
+    // Asked here in Settings only, so first launch stays
+    // calm. Denied is fine, the app still works with
+    // manual reminders.
     val calendarPermission = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { result ->
         permissionRefresh++
-        if (granted) {
+        if (result[Manifest.permission.READ_CALENDAR] == true) {
             CalendarSyncWorker.schedule(context)
             runSync()
+            if (result[Manifest.permission.WRITE_CALENDAR] != true) {
+                showToast(
+                    "Read allowed, sir. Without write, removing a synced " +
+                        "task will not delete its calendar event."
+                )
+            }
         } else {
             showToast("Calendar permission off, sir. Tasks from kyut cannot sync yet.")
         }
+    }
+
+    // Asks for both calendar permissions in one prompt.
+    fun requestCalendarPermission() {
+        calendarPermission.launch(
+            arrayOf(
+                Manifest.permission.READ_CALENDAR,
+                Manifest.permission.WRITE_CALENDAR
+            )
+        )
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -443,20 +462,26 @@ fun SettingsScreen(showToast: (String) -> Unit) {
                         )
 
                         SectionTitle("Google Calendar sync")
-                        val calendarAllowed = remember(permissionRefresh, syncRefresh) {
+                        // Read imports tasks. Write lets removing
+                        // a synced task delete its calendar event
+                        // too. The line is green only with both.
+                        val calendarReadAllowed = remember(permissionRefresh, syncRefresh) {
                             CalendarSync.hasPermission(context)
                         }
+                        val calendarAllowed = remember(permissionRefresh, syncRefresh) {
+                            calendarReadAllowed && CalendarSync.hasWritePermission(context)
+                        }
                         PermissionStatusRow(
-                            label = "Calendar permission",
+                            label = "Calendar read and write",
                             allowed = calendarAllowed,
                             allowedText = "allowed",
                             blockedText = "not allowed, tap to allow"
                         ) {
-                            calendarPermission.launch(Manifest.permission.READ_CALENDAR)
+                            requestCalendarPermission()
                         }
                         // Which calendar was found, and when sync last ran.
                         val foundName = remember(permissionRefresh, syncRefresh) {
-                            if (calendarAllowed) {
+                            if (calendarReadAllowed) {
                                 CalendarSync.findCalendar(context)?.second
                                     ?: CalendarSync.lastCalendarName(context)
                             } else {
@@ -468,9 +493,14 @@ fun SettingsScreen(showToast: (String) -> Unit) {
                         }
                         Text(
                             text = when {
+                                !calendarReadAllowed ->
+                                    "Allow calendar read and write so tasks kyut writes " +
+                                        "in Google Calendar can reach this app, and " +
+                                        "removing a synced task deletes its event too."
                                 !calendarAllowed ->
-                                    "Allow calendar permission so tasks kyut writes " +
-                                        "in Google Calendar can reach this app."
+                                    "Read is allowed, write is not. Tasks sync in, but " +
+                                        "removing one here will not delete its calendar " +
+                                        "event. Tap the line above to allow write."
                                 foundName != null ->
                                     "Calendar found: " + foundName +
                                         ". Tasks from kyut import here and arm offline alarms."
@@ -484,12 +514,22 @@ fun SettingsScreen(showToast: (String) -> Unit) {
                             modifier = Modifier.padding(horizontal = 22.dp, vertical = 4.dp)
                         )
                         Text(
+                            text = "Sync is automatic: on open, when the calendar " +
+                                "changes, and every 15 minutes in the background. " +
+                                "Sync now only forces it right away. Google to phone " +
+                                "sync can still take a few minutes on Wi-Fi, and the " +
+                                "app cannot speed that part up.",
+                            color = Ink.copy(alpha = 0.62f),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(horizontal = 22.dp, vertical = 4.dp)
+                        )
+                        Text(
                             text = if (lastSync > 0L) {
                                 "Last synced " + SimpleDateFormat(
                                     "MMM d, h:mm a", Locale.getDefault()
-                                ).format(Date(lastSync)) + ". Syncs on open and every hour."
+                                ).format(Date(lastSync)) + "."
                             } else {
-                                "Not synced yet. Syncs on open and every hour."
+                                "Not synced yet."
                             },
                             color = Ink.copy(alpha = 0.62f),
                             style = MaterialTheme.typography.bodyMedium,
@@ -504,10 +544,10 @@ fun SettingsScreen(showToast: (String) -> Unit) {
                             TextButton(
                                 enabled = !syncing,
                                 onClick = {
-                                    if (calendarAllowed) {
+                                    if (calendarReadAllowed) {
                                         runSync()
                                     } else {
-                                        calendarPermission.launch(Manifest.permission.READ_CALENDAR)
+                                        requestCalendarPermission()
                                     }
                                 }
                             ) {

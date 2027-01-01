@@ -28,6 +28,14 @@ interface ReminderDao {
     @Query("SELECT * FROM reminders WHERE sourceEventId = :sourceEventId LIMIT 1")
     suspend fun bySourceEventId(sourceEventId: String): Reminder?
 
+    // Imported reminder with the same title and due time.
+    // Used to avoid duplicates if an event id changes.
+    @Query(
+        "SELECT * FROM reminders WHERE sourceEventId IS NOT NULL " +
+            "AND title = :title AND dueAtMillis = :dueAtMillis LIMIT 1"
+    )
+    suspend fun importedByTitleAndDue(title: String, dueAtMillis: Long): Reminder?
+
     // All reminders that came from calendar sync.
     @Query("SELECT * FROM reminders WHERE sourceEventId IS NOT NULL")
     suspend fun imported(): List<Reminder>

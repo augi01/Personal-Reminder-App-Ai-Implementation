@@ -13,6 +13,10 @@
          This is how tasks from kyut reach the phone, no
          Google sign in or API key needed inside the app. -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <!-- Delete the calendar event too when I remove a synced
+         task in the app, so it does not sync back in. The
+         deletion syncs up to Google Calendar as well. -->
+    <uses-permission android:name="android.permission.WRITE_CALENDAR" />
     <!-- Restore the next alarm after the phone restarts. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Foreground service rings the alarm and opens the alarm

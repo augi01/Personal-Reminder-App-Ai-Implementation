@@ -1,7 +1,12 @@
 package com.augi.kyutreminder
 
 import android.content.Intent
+import android.database.ContentObserver
+import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.provider.CalendarContract
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -44,14 +49,27 @@ import kotlinx.coroutines.launch
 
 // Entry point of the app. Like index.html in my web projects.
 class MainActivity : ComponentActivity() {
+
+    // Watches the phone calendar storage. When Google sync
+    // delivers a new Kyut Reminders event, this fires and
+    // the app imports it right away instead of waiting for
+    // the next background sync.
+    private val calendarHandler = Handler(Looper.getMainLooper())
+    private var calendarObserver: ContentObserver? = null
+
+    // Small delay so a burst of calendar changes becomes
+    // one sync, not many syncs in a row.
+    private val debouncedSync = Runnable { syncCalendarNow() }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        // Hourly background calendar sync, plus one sync now.
-        // Both quietly do nothing until calendar permission
-        // is allowed in Settings.
+        // Background calendar sync every 15 minutes, plus
+        // one sync now. Both quietly do nothing until
+        // calendar permission is allowed in Settings.
         CalendarSyncWorker.schedule(this)
         syncCalendarNow()
+        watchCalendarChanges()
         // Alarm Review button opens the app straight to Tasks.
         val startScreen = if (
             intent.getStringExtra(AlarmScheduler.EXTRA_OPEN_SCREEN) == AlarmScheduler.OPEN_TASKS
@@ -72,6 +90,46 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         syncCalendarNow()
+        // Permission may have just been allowed in Settings,
+        // so try watching the calendar again.
+        watchCalendarChanges()
+    }
+
+    override fun onDestroy() {
+        calendarHandler.removeCallbacks(debouncedSync)
+        calendarObserver?.let { observer ->
+            try {
+                contentResolver.unregisterContentObserver(observer)
+            } catch (e: Exception) {
+                // Already unregistered. Nothing to do.
+            }
+        }
+        calendarObserver = null
+        super.onDestroy()
+    }
+
+    // Registers the calendar watcher once. Safe to call
+    // again, it does nothing if already watching.
+    private fun watchCalendarChanges() {
+        if (calendarObserver != null) return
+        val observer = object : ContentObserver(calendarHandler) {
+            override fun onChange(selfChange: Boolean, uri: Uri?) {
+                calendarHandler.removeCallbacks(debouncedSync)
+                calendarHandler.postDelayed(debouncedSync, 2000L)
+            }
+        }
+        try {
+            contentResolver.registerContentObserver(
+                CalendarContract.Events.CONTENT_URI,
+                true,
+                observer
+            )
+            calendarObserver = observer
+        } catch (e: Exception) {
+            // No calendar permission yet. Sync on open and
+            // the background job still cover it, and this
+            // is tried again on the next resume.
+        }
     }
 
     private fun syncCalendarNow() {

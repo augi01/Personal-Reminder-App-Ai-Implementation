@@ -1,6 +1,7 @@
 package com.augi.kyutreminder.sync
 
 import android.Manifest
+import android.content.ContentUris
 import android.content.Context
 import android.content.pm.PackageManager
 import android.provider.CalendarContract
@@ -19,9 +20,11 @@ import java.util.TimeZone
 // How it works: kyut writes tasks as events in a Google
 // calendar named "Kyut Reminders" on my personal account.
 // My phone already syncs that account, so the events land
-// in the phone calendar storage. This code just reads them
-// from there with READ_CALENDAR permission, saves them in
-// the local database, and arms the offline alarms.
+// in the phone calendar storage. This code reads them from
+// there with READ_CALENDAR permission, saves them in the
+// local database, and arms the offline alarms. Removing a
+// synced task in the app also deletes the calendar event
+// with WRITE_CALENDAR, so it is gone from Google too.
 //
 // Event description can carry simple lines like:
 // category: School
@@ -34,6 +37,7 @@ object CalendarSync {
     private const val PREFS = "kyut_sync"
     private const val KEY_LAST_SYNC = "last_sync_millis"
     private const val KEY_CALENDAR_NAME = "calendar_name"
+    private const val KEY_TOMBSTONES = "removed_source_event_ids"
     private const val WINDOW_DAYS = 60L
     private const val DAY_MILLIS = 24 * 60 * 60 * 1000L
 
@@ -52,6 +56,66 @@ object CalendarSync {
             context,
             Manifest.permission.READ_CALENDAR
         ) == PackageManager.PERMISSION_GRANTED
+    }
+
+    // Write permission is only for deleting the calendar
+    // event when I remove a synced task in the app.
+    fun hasWritePermission(context: Context): Boolean {
+        return ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.WRITE_CALENDAR
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+
+    // Removed synced tasks leave a tombstone behind. Without
+    // it, the next sync would see the calendar event again
+    // and bring the task back like I never removed it.
+    fun tombstones(context: Context): Set<String> {
+        val saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getStringSet(KEY_TOMBSTONES, emptySet())
+        // Copy it. The set from SharedPreferences must not
+        // be changed directly.
+        return HashSet(saved ?: emptySet())
+    }
+
+    fun addTombstone(context: Context, sourceEventId: String) {
+        val updated = tombstones(context).toMutableSet()
+        updated.add(sourceEventId)
+        saveTombstones(context, updated)
+    }
+
+    fun clearTombstone(context: Context, sourceEventId: String) {
+        val updated = tombstones(context).toMutableSet()
+        if (updated.remove(sourceEventId)) {
+            saveTombstones(context, updated)
+        }
+    }
+
+    private fun saveTombstones(context: Context, tombstones: Set<String>) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putStringSet(KEY_TOMBSTONES, HashSet(tombstones))
+            .apply()
+    }
+
+    // Deletes the real calendar event behind a synced task.
+    // The source id format is eventId_beginMillis, so the
+    // part before the underscore is the event to delete.
+    // The deletion syncs up to Google Calendar too.
+    // Returns true when an event was actually deleted.
+    fun deleteCalendarEvent(context: Context, sourceEventId: String): Boolean {
+        if (!hasWritePermission(context)) return false
+        val eventId = sourceEventId.substringBefore("_").toLongOrNull() ?: return false
+        return try {
+            val uri = ContentUris.withAppendedId(
+                CalendarContract.Events.CONTENT_URI, eventId
+            )
+            context.contentResolver.delete(uri, null, null) > 0
+        } catch (e: Exception) {
+            // No permission or event already gone. The
+            // tombstone still stops it from coming back.
+            false
+        }
     }
 
     fun lastSyncMillis(context: Context): Long {
@@ -110,11 +174,25 @@ object CalendarSync {
         var updated = 0
         var removed = 0
         val seenIds = HashSet<String>()
+        val removedIds = tombstones(appContext)
 
         for (event in events) {
             val sourceId = event.sourceEventId ?: continue
+            // I removed this task in the app. Never bring it
+            // back, even if the calendar event is still here
+            // because the deletion has not synced yet.
+            if (sourceId in removedIds) continue
             seenIds.add(sourceId)
-            val existing = dao.bySourceEventId(sourceId)
+            var existing = dao.bySourceEventId(sourceId)
+            if (existing == null) {
+                // Duplicate guard. The same task can show up
+                // with a new source id if the event time was
+                // edited, because the id includes the begin
+                // time. Reuse the old row instead of making
+                // a second copy of the same task.
+                existing = dao.importedByTitleAndDue(event.title, event.dueAtMillis)
+                    ?: sameEventRow(dao.imported(), sourceId)
+            }
             if (existing == null) {
                 // New event from kyut. Save it and arm alarms.
                 val id = dao.insert(event)
@@ -124,14 +202,17 @@ object CalendarSync {
                 // Already done on the phone. Do not bring it back,
                 // even if the calendar event is still there.
                 continue
-            } else if (changed(existing, event)) {
+            } else if (changed(existing, event) || existing.sourceEventId != sourceId) {
                 // kyut edited the event. Update and re-arm.
+                // The source id is updated too, so the row
+                // points at the current calendar event.
                 val merged = existing.copy(
                     title = event.title,
                     detail = event.detail,
                     dueAtMillis = event.dueAtMillis,
                     category = event.category,
-                    alarmStyle = event.alarmStyle
+                    alarmStyle = event.alarmStyle,
+                    sourceEventId = sourceId
                 )
                 dao.update(merged)
                 AlarmScheduler.cancelReminder(appContext, merged.id)
@@ -157,6 +238,19 @@ object CalendarSync {
 
         saveSyncState(appContext, calendarName)
         SyncResult(true, true, calendarName, imported, updated, removed)
+    }
+
+    // Finds the imported row for the same calendar event
+    // when only the begin time changed. Only safe when one
+    // row has that event id. Repeating events have many
+    // rows with the same event id, one per date, and those
+    // must stay separate.
+    private fun sameEventRow(imported: List<Reminder>, sourceId: String): Reminder? {
+        val eventId = sourceId.substringBefore("_")
+        val matches = imported.filter {
+            it.sourceEventId?.substringBefore("_") == eventId
+        }
+        return if (matches.size == 1) matches[0] else null
     }
 
     private fun changed(old: Reminder, new: Reminder): Boolean {

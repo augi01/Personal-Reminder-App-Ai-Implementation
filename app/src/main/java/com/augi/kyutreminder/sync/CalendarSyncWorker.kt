@@ -8,7 +8,8 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import java.util.concurrent.TimeUnit
 
-// Background sync every hour. WorkManager is the standard
+// Background sync every 15 minutes. That is the fastest
+// periodic interval Android allows. WorkManager is the standard
 // Android way to run small jobs while the app is closed.
 // It survives reboot and waits for a good moment, so it
 // does not drain the battery.
@@ -32,16 +33,16 @@ class CalendarSyncWorker(
     companion object {
         private const val WORK_NAME = "kyut_calendar_sync"
 
-        // Safe to call on every app launch. KEEP means if the
-        // hourly job already exists, leave it as it is.
+        // Safe to call on every app launch. UPDATE means an
+        // older slower schedule gets replaced by this one.
         fun schedule(context: Context) {
             val request = PeriodicWorkRequestBuilder<CalendarSyncWorker>(
-                1, TimeUnit.HOURS
+                15, TimeUnit.MINUTES
             ).build()
             WorkManager.getInstance(context.applicationContext)
                 .enqueueUniquePeriodicWork(
                     WORK_NAME,
-                    ExistingPeriodicWorkPolicy.KEEP,
+                    ExistingPeriodicWorkPolicy.UPDATE,
                     request
                 )
         }

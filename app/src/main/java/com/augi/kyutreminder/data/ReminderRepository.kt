@@ -2,6 +2,7 @@ package com.augi.kyutreminder.data
 
 import android.content.Context
 import com.augi.kyutreminder.alarm.AlarmScheduler
+import com.augi.kyutreminder.sync.CalendarSync
 import kotlinx.coroutines.flow.Flow
 import java.util.Calendar
 
@@ -74,15 +75,32 @@ class ReminderRepository(context: Context) {
     }
 
     // Remove deletes the row and cancels its alarms.
+    // For a synced task it also deletes the calendar
+    // event, so it is gone from Google Calendar too, and
+    // leaves a tombstone so sync cannot bring it back
+    // while the deletion is still syncing.
     suspend fun remove(reminder: Reminder) {
         AlarmScheduler.cancelReminder(appContext, reminder.id)
+        val sourceId = reminder.sourceEventId
+        if (sourceId != null) {
+            CalendarSync.addTombstone(appContext, sourceId)
+            CalendarSync.deleteCalendarEvent(appContext, sourceId)
+        }
         dao.delete(reminder)
     }
 
-    // Undo after remove. Same id goes back in, alarms re-armed.
+    // Undo after remove. Same id goes back in, alarms
+    // re-armed. A synced task comes back as a manual
+    // reminder, because its calendar event was deleted.
+    // The tombstone is cleared either way.
     suspend fun restore(reminder: Reminder) {
-        dao.insert(reminder)
-        if (!reminder.done) AlarmScheduler.scheduleReminder(appContext, reminder)
+        val sourceId = reminder.sourceEventId
+        if (sourceId != null) {
+            CalendarSync.clearTombstone(appContext, sourceId)
+        }
+        val restored = reminder.copy(sourceEventId = null)
+        dao.insert(restored)
+        if (!restored.done) AlarmScheduler.scheduleReminder(appContext, restored)
     }
 
     // Used by the alarm screen Done button and after reboot.
