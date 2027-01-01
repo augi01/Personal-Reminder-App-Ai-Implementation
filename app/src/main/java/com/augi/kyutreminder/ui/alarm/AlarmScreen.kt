@@ -83,10 +83,8 @@ fun AlarmScreen(onBack: () -> Unit) {
         Spacer(Modifier.height(24.dp))
         // Deadline and estimated work, so I know how urgent it is.
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            FactCard("DEADLINE", "Tomorrow
-11:59 PM", Modifier.weight(1f))
-            FactCard("ESTIMATED WORK", "About
-2 hours", Modifier.weight(1f))
+            FactCard("DEADLINE", "Tomorrow\n11:59 PM", Modifier.weight(1f))
+            FactCard("ESTIMATED WORK", "About\n2 hours", Modifier.weight(1f))
         }
         Spacer(Modifier.height(24.dp))
         Button(
