@@ -90,6 +90,8 @@ Done so far:
 - Sync from a Google calendar named Kyut Reminders, read through the phone calendar provider
 - Imported tasks arm offline alarms, done tasks do not come back, deleted events are removed
 - Sync on app open, on resume, every hour in the background, and with a Sync now button
+- Alarm takes the whole screen even when the phone is unlocked, through a foreground service
+- Calendar pages between months with chevrons or swipe, with a Today button to jump back
 
 Next checkpoints:
 

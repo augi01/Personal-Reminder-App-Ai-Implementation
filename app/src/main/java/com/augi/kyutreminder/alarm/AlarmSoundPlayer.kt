@@ -25,6 +25,12 @@ object AlarmSoundPlayer {
     private var escalating = false
     private var previewStop: Runnable? = null
 
+    // True while a real alarm is ringing. AlarmService starts
+    // the sound, AlarmActivity also calls start when it opens.
+    // This flag makes the second call a no-op, so the sound
+    // never restarts or doubles.
+    private var ringing = false
+
     private val volumeRunnable = object : Runnable {
         override fun run() {
             // Louder every 15 seconds until I act.
@@ -42,10 +48,13 @@ object AlarmSoundPlayer {
     }
 
     // Start ringing with the sound chosen in settings.
+    // Already ringing means do nothing, keep the same sound.
     fun start(context: Context) {
+        if (ringing) return
+        ringing = true
         previewStop?.let { handler.removeCallbacks(it) }
         previewStop = null
-        stop()
+        stopPlayerOnly()
         val appContext = context.applicationContext
         escalating = AlarmPrefs.escalating(appContext)
         volumeStep = 0
@@ -108,6 +117,14 @@ object AlarmSoundPlayer {
     }
 
     fun stop() {
+        ringing = false
+        stopPlayerOnly()
+    }
+
+    // Stops the player and vibration without touching the
+    // ringing flag. start uses this so it can replace a
+    // settings preview with the real alarm.
+    private fun stopPlayerOnly() {
         handler.removeCallbacks(volumeRunnable)
         try {
             player?.stop()

@@ -39,7 +39,9 @@ class AlarmActivity : ComponentActivity() {
         val deadlineLabel = intent.getStringExtra(AlarmScheduler.EXTRA_DEADLINE_LABEL)
             ?: "Due now"
 
-        // Start the sound and vibration right away.
+        // AlarmService normally started the sound already.
+        // This call is a no-op then, and covers the fallback
+        // path where the screen opened from the notification.
         AlarmSoundPlayer.start(this)
 
         setContent {
@@ -94,6 +96,7 @@ class AlarmActivity : ComponentActivity() {
     // Review stops the sound and opens the app.
     // Small delay so the top toast is seen first.
     private fun reviewClicked() {
+        AlarmService.stop(this)
         AlarmSoundPlayer.stop()
         NotificationHelper.cancelAlarmNotification(this)
         handler.postDelayed({
@@ -118,6 +121,7 @@ class AlarmActivity : ComponentActivity() {
         deadlineLabel: String,
         snoozeMinutes: Int
     ) {
+        AlarmService.stop(this)
         AlarmSoundPlayer.stop()
         NotificationHelper.cancelAlarmNotification(this)
         AlarmScheduler.scheduleSnooze(
@@ -135,6 +139,7 @@ class AlarmActivity : ComponentActivity() {
     // Done button. Sound stops, reminder is marked done
     // in the database so its alarms stay off.
     private fun doneClicked(reminderId: Long) {
+        AlarmService.stop(this)
         AlarmSoundPlayer.stop()
         NotificationHelper.cancelAlarmNotification(this)
         if (reminderId != 0L) {

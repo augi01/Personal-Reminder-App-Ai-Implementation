@@ -15,6 +15,12 @@
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <!-- Restore the next alarm after the phone restarts. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Foreground service rings the alarm and opens the alarm
+         screen even when the phone is unlocked and in use. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <!-- Android 14 and up: media playback type service needs
+         its own permission. The alarm sound is the playback. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
 
     <application
         android:allowBackup="true"
@@ -40,6 +46,13 @@
             android:showWhenLocked="true"
             android:turnScreenOn="true"
             android:theme="@style/Theme.KyutReminder" />
+
+        <!-- Rings full screen alarms. Started by AlarmReceiver,
+             stopped by Done, Snooze, or Review. -->
+        <service
+            android:name=".alarm.AlarmService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
 
         <!-- Receives the alarm when it fires, plus Snooze and Done. -->
         <receiver

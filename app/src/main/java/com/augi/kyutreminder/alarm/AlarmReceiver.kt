@@ -37,36 +37,43 @@ class AlarmReceiver : BroadcastReceiver() {
                         context, reminderId, title, detail
                     )
                 } else {
-                    // Post the loud notification. Its full screen intent
-                    // opens AlarmActivity over lock screen and other apps,
-                    // as long as full screen permission is allowed.
-                    NotificationHelper.showAlarmNotification(
+                    // Full alarm goes through AlarmService. The
+                    // service rings and opens AlarmActivity itself,
+                    // which works even when the phone is unlocked
+                    // and in use. A plain full screen intent gets
+                    // demoted to a banner in that case.
+                    val serviceStarted = AlarmService.start(
                         context, reminderId, title, detail, deadlineLabel, snoozeMinutes
                     )
-                    // Backup plan: also try to open the alarm screen
-                    // directly. Some phones demote the full screen
-                    // intent to a status bar note, this gives the
-                    // pop-up a second chance. If Android blocks the
-                    // background start, the notification still works.
-                    try {
-                        context.startActivity(
-                            Intent(context, AlarmActivity::class.java).apply {
-                                flags = Intent.FLAG_ACTIVITY_NEW_TASK or
-                                    Intent.FLAG_ACTIVITY_CLEAR_TOP
-                                putExtra(AlarmScheduler.EXTRA_REMINDER_ID, reminderId)
-                                putExtra(AlarmScheduler.EXTRA_TITLE, title)
-                                putExtra(AlarmScheduler.EXTRA_DETAIL, detail)
-                                putExtra(AlarmScheduler.EXTRA_DEADLINE_LABEL, deadlineLabel)
-                                putExtra(AlarmScheduler.EXTRA_SNOOZE_MINUTES, snoozeMinutes)
-                            }
+                    if (!serviceStarted) {
+                        // Fallback if the phone refused the service:
+                        // loud notification with full screen intent,
+                        // plus a direct try to open the alarm screen.
+                        NotificationHelper.showAlarmNotification(
+                            context, reminderId, title, detail, deadlineLabel, snoozeMinutes
                         )
-                    } catch (e: Exception) {
-                        // Blocked by the phone. The loud notification
-                        // above is still there to tap.
+                        try {
+                            context.startActivity(
+                                Intent(context, AlarmActivity::class.java).apply {
+                                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                                        Intent.FLAG_ACTIVITY_SINGLE_TOP
+                                    putExtra(AlarmScheduler.EXTRA_REMINDER_ID, reminderId)
+                                    putExtra(AlarmScheduler.EXTRA_TITLE, title)
+                                    putExtra(AlarmScheduler.EXTRA_DETAIL, detail)
+                                    putExtra(AlarmScheduler.EXTRA_DEADLINE_LABEL, deadlineLabel)
+                                    putExtra(AlarmScheduler.EXTRA_SNOOZE_MINUTES, snoozeMinutes)
+                                }
+                            )
+                        } catch (e: Exception) {
+                            // Blocked by the phone. The loud notification
+                            // above is still there to tap.
+                        }
                     }
                 }
             }
             ACTION_SNOOZE -> {
+                AlarmService.stop(context)
                 AlarmSoundPlayer.stop()
                 NotificationHelper.cancelAlarmNotification(context)
                 AlarmScheduler.scheduleSnooze(
@@ -79,6 +86,7 @@ class AlarmReceiver : BroadcastReceiver() {
                 )
             }
             ACTION_DONE -> {
+                AlarmService.stop(context)
                 AlarmSoundPlayer.stop()
                 NotificationHelper.cancelAlarmNotification(context)
                 if (reminderId != 0L) {

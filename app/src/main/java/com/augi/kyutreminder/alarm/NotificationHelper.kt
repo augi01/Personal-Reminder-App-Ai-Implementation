@@ -1,5 +1,6 @@
 package com.augi.kyutreminder.alarm
 
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -62,8 +63,25 @@ object NotificationHelper {
         deadlineLabel: String,
         snoozeMinutes: Int
     ) {
-        ensureChannels(context)
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        manager.notify(
+            NOTIF_ID_ALARM,
+            buildAlarmNotification(context, reminderId, title, detail, deadlineLabel, snoozeMinutes)
+        )
+    }
+
+    // Builds the loud alarm notification without posting it.
+    // AlarmService uses it as its foreground notification,
+    // showAlarmNotification posts it directly as fallback.
+    fun buildAlarmNotification(
+        context: Context,
+        reminderId: Long,
+        title: String,
+        detail: String,
+        deadlineLabel: String,
+        snoozeMinutes: Int
+    ): Notification {
+        ensureChannels(context)
 
         val fullScreenIntent = Intent(context, AlarmActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -80,7 +98,7 @@ object NotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val notification = NotificationCompat.Builder(context, CHANNEL_ALARMS)
+        return NotificationCompat.Builder(context, CHANNEL_ALARMS)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentTitle(title)
             .setContentText(detail)
@@ -103,8 +121,6 @@ object NotificationHelper {
                 actionPendingIntent(context, AlarmReceiver.ACTION_DONE, reminderId, title, detail, deadlineLabel, snoozeMinutes, 2003)
             )
             .build()
-
-        manager.notify(NOTIF_ID_ALARM, notification)
     }
 
     // Early warning notification. Loud heads up, but it does
