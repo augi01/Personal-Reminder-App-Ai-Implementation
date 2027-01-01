@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -47,7 +48,8 @@ fun ScreenHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 22.dp, vertical = 18.dp),
+            .statusBarsPadding()
+            .padding(start = 22.dp, end = 22.dp, top = 25.dp, bottom = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
@@ -98,7 +100,8 @@ fun TopToast(message: String?, modifier: Modifier = Modifier) {
         exit = slideOutVertically(targetOffsetY = { -it }) + fadeOut(),
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 22.dp, vertical = 14.dp)
+            .statusBarsPadding()
+            .padding(start = 22.dp, end = 22.dp, top = 12.dp)
     ) {
         Row(
             modifier = Modifier

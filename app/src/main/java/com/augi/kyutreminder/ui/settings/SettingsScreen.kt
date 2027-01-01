@@ -1,5 +1,14 @@
 package com.augi.kyutreminder.ui.settings
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.OpenableColumns
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -38,9 +47,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import com.augi.kyutreminder.alarm.AlarmPrefs
+import com.augi.kyutreminder.alarm.AlarmScheduler
+import com.augi.kyutreminder.alarm.AlarmSoundPlayer
+import com.augi.kyutreminder.alarm.NotificationHelper
 import com.augi.kyutreminder.ui.components.BottomSpacer
 import com.augi.kyutreminder.ui.components.MutedText
 import com.augi.kyutreminder.ui.components.ScreenHeader
@@ -49,18 +64,55 @@ import com.augi.kyutreminder.ui.components.glassCard
 import com.augi.kyutreminder.ui.theme.CoralPink
 import com.augi.kyutreminder.ui.theme.Ink
 import com.augi.kyutreminder.ui.theme.Lavender
+import java.io.File
 
 // Settings screen. Alarm sound is first because it is the
 // most important part of this app, rules are below it.
 @Composable
-fun SettingsScreen(showToast: (String) -> Unit, onTestAlarm: () -> Unit) {
-    var selectedSound by remember { mutableStateOf("Jarvis voice") }
-    var escalating by remember { mutableStateOf(true) }
-    var vibration by remember { mutableStateOf(true) }
+fun SettingsScreen(showToast: (String) -> Unit) {
+    val context = LocalContext.current
+
+    // Sound choice and toggles are saved, so they stay
+    // after closing the app.
+    var selectedSound by remember { mutableStateOf(AlarmPrefs.sound(context)) }
+    var customName by remember { mutableStateOf(AlarmPrefs.customName(context)) }
+    var escalating by remember { mutableStateOf(AlarmPrefs.escalating(context)) }
+    var vibration by remember { mutableStateOf(AlarmPrefs.vibration(context)) }
     var routine by remember { mutableStateOf(true) }
     var essays by remember { mutableStateOf(true) }
     var companyMail by remember { mutableStateOf(true) }
     var submit by remember { mutableStateOf(false) }
+
+    // Pick a sound from my files. The file gets copied into
+    // the app storage, so deleting the original is fine.
+    val filePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            val saved = copySoundIntoApp(context, uri)
+            if (saved != null) {
+                customName = saved.first
+                selectedSound = AlarmPrefs.SOUND_CUSTOM
+                AlarmPrefs.setCustom(context, saved.first, saved.second)
+                AlarmPrefs.setSound(context, AlarmPrefs.SOUND_CUSTOM)
+                showToast("Saved in app, sir. " + saved.first)
+                AlarmSoundPlayer.preview(context, AlarmPrefs.SOUND_CUSTOM)
+            } else {
+                showToast("Could not copy that file, sir.")
+            }
+        }
+    }
+
+    // Notification permission, asked when the test alarm is tapped.
+    val notificationPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            startTestAlarm(context, showToast)
+        } else {
+            showToast("Notifications are off, sir. The alarm needs them.")
+        }
+    }
 
     Column(Modifier.fillMaxSize()) {
         ScreenHeader("Your rules, sir", "Settings", showMascot = true)
@@ -72,33 +124,52 @@ fun SettingsScreen(showToast: (String) -> Unit, onTestAlarm: () -> Unit) {
                     detail = "Sir, action needed. British butler AI.",
                     icon = Icons.Outlined.VolumeUp,
                     color = Ink,
-                    selected = selectedSound == "Jarvis voice"
+                    selected = selectedSound == AlarmPrefs.SOUND_JARVIS
                 ) {
-                    selectedSound = "Jarvis voice"
+                    selectedSound = AlarmPrefs.SOUND_JARVIS
+                    AlarmPrefs.setSound(context, AlarmPrefs.SOUND_JARVIS)
                     showToast("Previewing Jarvis voice.")
+                    AlarmSoundPlayer.preview(context, AlarmPrefs.SOUND_JARVIS)
                 }
                 SoundRow(
                     title = "Classic bell",
                     detail = "Real alarm clock ringing.",
                     icon = Icons.Outlined.Notifications,
                     color = CoralPink,
-                    selected = selectedSound == "Classic bell"
+                    selected = selectedSound == AlarmPrefs.SOUND_BELL
                 ) {
-                    selectedSound = "Classic bell"
+                    selectedSound = AlarmPrefs.SOUND_BELL
+                    AlarmPrefs.setSound(context, AlarmPrefs.SOUND_BELL)
                     showToast("Previewing Classic bell.")
+                    AlarmSoundPlayer.preview(context, AlarmPrefs.SOUND_BELL)
                 }
                 SoundRow(
-                    title = "my-alarm.mp3",
-                    detail = "0:12. From your files. Saved in app.",
+                    title = "Gentle chime",
+                    detail = "Soft sound for personal events.",
                     icon = Icons.Outlined.MusicNote,
                     color = Lavender,
-                    selected = selectedSound == "my-alarm.mp3"
+                    selected = selectedSound == AlarmPrefs.SOUND_CHIME
                 ) {
-                    selectedSound = "my-alarm.mp3"
-                    showToast("Previewing my-alarm.mp3.")
+                    selectedSound = AlarmPrefs.SOUND_CHIME
+                    AlarmPrefs.setSound(context, AlarmPrefs.SOUND_CHIME)
+                    showToast("Previewing Gentle chime.")
+                    AlarmSoundPlayer.preview(context, AlarmPrefs.SOUND_CHIME)
                 }
-                // Custom sound gets copied into the app storage, so it
-                // still works even if the original file is deleted.
+                // Custom sound row only shows after a file is added.
+                if (customName != null) {
+                    SoundRow(
+                        title = customName.orEmpty(),
+                        detail = "From your files. Saved in app.",
+                        icon = Icons.Outlined.MusicNote,
+                        color = Lavender,
+                        selected = selectedSound == AlarmPrefs.SOUND_CUSTOM
+                    ) {
+                        selectedSound = AlarmPrefs.SOUND_CUSTOM
+                        AlarmPrefs.setSound(context, AlarmPrefs.SOUND_CUSTOM)
+                        showToast("Previewing " + customName.orEmpty() + ".")
+                        AlarmSoundPlayer.preview(context, AlarmPrefs.SOUND_CUSTOM)
+                    }
+                }
                 Text(
                     text = "+ Add from my files",
                     color = Color(0xFFC2184F),
@@ -111,26 +182,40 @@ fun SettingsScreen(showToast: (String) -> Unit, onTestAlarm: () -> Unit) {
                         .clip(RoundedCornerShape(22.dp))
                         .background(Color.White.copy(alpha = 0.45f))
                         .border(2.dp, CoralPink.copy(alpha = 0.55f), RoundedCornerShape(22.dp))
-                        .clickable { showToast("File picker opens here, sir. The sound gets copied into the app.") }
+                        .clickable { filePicker.launch(arrayOf("audio/*")) }
                         .padding(vertical = 18.dp)
                 )
                 ToggleRow("Escalating volume", "Louder every 15 seconds until you act", escalating) {
                     escalating = it
+                    AlarmPrefs.setEscalating(context, it)
                     showToast(if (it) "Turned on, sir." else "Turned off, sir.")
                 }
                 ToggleRow("Vibration", "Pulse pattern synced with sound", vibration) {
                     vibration = it
+                    AlarmPrefs.setVibration(context, it)
                     showToast(if (it) "Turned on, sir." else "Turned off, sir.")
                 }
                 // Small test alarm button. Kept small on purpose,
                 // it is only for checking sound and permissions.
+                // It rings for real in 10 seconds.
                 Row(
                     Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 22.dp),
                     horizontalArrangement = Arrangement.End
                 ) {
-                    TextButton(onClick = onTestAlarm) {
+                    TextButton(onClick = {
+                        if (Build.VERSION.SDK_INT >= 33 &&
+                            ContextCompat.checkSelfPermission(
+                                context,
+                                Manifest.permission.POST_NOTIFICATIONS
+                            ) != PackageManager.PERMISSION_GRANTED
+                        ) {
+                            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            startTestAlarm(context, showToast)
+                        }
+                    }) {
                         Text("Test alarm", color = CoralPink, fontWeight = FontWeight.Bold)
                     }
                 }
@@ -155,6 +240,58 @@ fun SettingsScreen(showToast: (String) -> Unit, onTestAlarm: () -> Unit) {
                 BottomSpacer()
             }
         }
+    }
+}
+
+// Checks the alarm permissions first, then schedules the test.
+// If a permission is missing, it opens the right settings page.
+private fun startTestAlarm(context: android.content.Context, showToast: (String) -> Unit) {
+    if (!AlarmScheduler.canScheduleExact(context)) {
+        showToast("Allow exact alarms for Kyut Reminder, sir, then tap Test alarm again.")
+        if (Build.VERSION.SDK_INT >= 31) {
+            val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                data = Uri.parse("package:" + context.packageName)
+            }
+            context.startActivity(intent)
+        }
+        return
+    }
+    if (!NotificationHelper.canUseFullScreenIntent(context)) {
+        showToast("Allow full screen alarms for Kyut Reminder, sir, then tap Test alarm again.")
+        if (Build.VERSION.SDK_INT >= 34) {
+            val intent = Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT).apply {
+                data = Uri.parse("package:" + context.packageName)
+            }
+            context.startActivity(intent)
+        }
+        return
+    }
+    AlarmScheduler.scheduleTestAlarm(context)
+    showToast("Test alarm in 10 seconds, sir. Lock your phone and wait.")
+}
+
+// Copies the picked audio file into the app private storage.
+// Returns the file name and the saved path, or null if it failed.
+private fun copySoundIntoApp(context: android.content.Context, uri: Uri): Pair<String, String>? {
+    return try {
+        var name = "custom-alarm.mp3"
+        context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+            val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            if (index >= 0 && cursor.moveToFirst()) {
+                cursor.getString(index)?.let { name = it }
+            }
+        }
+        val folder = File(context.filesDir, "sounds")
+        if (!folder.exists()) folder.mkdirs()
+        // Keep the original extension so the player knows the format.
+        val extension = name.substringAfterLast('.', "mp3")
+        val target = File(folder, "custom_alarm." + extension)
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            target.outputStream().use { output -> input.copyTo(output) }
+        } ?: return null
+        name to target.absolutePath
+    } catch (e: Exception) {
+        null
     }
 }
 

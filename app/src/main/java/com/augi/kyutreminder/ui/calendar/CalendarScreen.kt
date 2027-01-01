@@ -96,38 +96,42 @@ private fun MonthGrid() {
         days.chunked(7).forEach { week ->
             Row(Modifier.fillMaxWidth()) {
                 week.forEach { (day, muted) ->
+                    val selected = !muted && day == 1
+                    val dot = if (muted) null else dots[day]
                     Box(
                         Modifier
                             .weight(1f)
                             .aspectRatio(0.92f),
                         contentAlignment = Alignment.Center
                     ) {
-                        if (!muted && day == 1) {
-                            Box(
-                                Modifier
-                                    .size(38.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(Ink),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(day.toString(), color = Color.White, fontWeight = FontWeight.SemiBold)
-                            }
-                        } else {
+                        // Number and dot live in one column inside the
+                        // selected background, so the dot is never
+                        // half outside the dark square.
+                        Column(
+                            modifier = Modifier
+                                .size(width = 40.dp, height = 46.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (selected) Ink else Color.Transparent),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
                             Text(
                                 day.toString(),
-                                color = if (muted) Color(0xFFC4BFD9) else Ink,
+                                color = when {
+                                    selected -> Color.White
+                                    muted -> Color(0xFFC4BFD9)
+                                    else -> Ink
+                                },
                                 fontWeight = FontWeight.SemiBold
                             )
-                        }
-                        val dot = if (muted) null else dots[day]
-                        if (dot != null) {
+                            Spacer(Modifier.height(3.dp))
+                            // Dot space is always there, even with no
+                            // dot, so numbers stay aligned in the grid.
                             Box(
                                 Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .padding(bottom = 3.dp)
                                     .size(6.dp)
                                     .clip(CircleShape)
-                                    .background(dot)
+                                    .background(dot ?: Color.Transparent)
                             )
                         }
                     }

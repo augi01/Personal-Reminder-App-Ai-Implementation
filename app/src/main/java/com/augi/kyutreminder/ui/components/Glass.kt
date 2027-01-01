@@ -79,3 +79,27 @@ fun Modifier.glassCard(corner: Dp = 26.dp): Modifier {
         )
         .border(1.dp, Color.White.copy(alpha = 0.78f), shape)
 }
+
+// Bottom nav glass. More solid than the cards on purpose,
+// so text scrolling under it cannot be read through it.
+fun Modifier.frostedNav(): Modifier {
+    val shape = RoundedCornerShape(999.dp)
+    return this
+        .shadow(
+            elevation = 18.dp,
+            shape = shape,
+            ambientColor = Color(0xFF5A3C78).copy(alpha = 0.22f),
+            spotColor = Color(0xFF5A3C78).copy(alpha = 0.22f)
+        )
+        .clip(shape)
+        .background(
+            Brush.linearGradient(
+                listOf(
+                    Color(0xFAFFFFFF),
+                    Color(0xF5FFF2F7),
+                    Color(0xF2F3EFFF)
+                )
+            )
+        )
+        .border(1.dp, Color.White.copy(alpha = 0.9f), shape)
+}

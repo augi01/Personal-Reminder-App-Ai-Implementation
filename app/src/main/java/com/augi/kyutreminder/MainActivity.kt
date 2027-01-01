@@ -76,8 +76,7 @@ fun KyutApp() {
                 )
                 KyutScreen.Tasks -> TasksScreen(showToast = { toast = it })
                 KyutScreen.Settings -> SettingsScreen(
-                    showToast = { toast = it },
-                    onTestAlarm = { screen = KyutScreen.Alarm }
+                    showToast = { toast = it }
                 )
                 KyutScreen.Alarm -> Unit
             }
