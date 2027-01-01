@@ -47,5 +47,8 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     // Placeholder icon set for Checkpoint 1. Final design uses Lucide style icons.
     implementation(libs.androidx.compose.material.icons.extended)
+    // Used directly for the clock tick and toast timer, so declare it here
+    // instead of relying on another library bringing it in.
+    implementation(libs.kotlinx.coroutines.android)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }
