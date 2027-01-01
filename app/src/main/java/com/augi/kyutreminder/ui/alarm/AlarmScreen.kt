@@ -50,6 +50,7 @@ fun AlarmScreen(
     estimateLabel: String = "About\n2 hours",
     soundLabel: String = "Alarm ringing. Volume rising.",
     snoozeLabel: String = "Snooze 1 hour",
+    backLabel: String = "Back to app",
     onReview: (() -> Unit)? = null,
     onSnooze: (() -> Unit)? = null
 ) {
@@ -78,7 +79,8 @@ fun AlarmScreen(
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .padding(start = 22.dp, end = 22.dp, top = 25.dp, bottom = 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
         ) {
             KyutMascot(tileSize = 104.dp)
             Spacer(Modifier.height(22.dp))
@@ -116,7 +118,7 @@ fun AlarmScreen(
                 FactCard("DEADLINE", deadlineLabel, Modifier.weight(1f))
                 FactCard("ESTIMATED WORK", estimateLabel, Modifier.weight(1f))
             }
-            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.height(24.dp))
             Button(
                 onClick = {
                     message = "Sound stopped. Opening the side chat draft, sir."
@@ -145,7 +147,7 @@ fun AlarmScreen(
                 modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp),
                 shape = RoundedCornerShape(22.dp)
             ) {
-                Text("Back to app", color = Color.White, fontWeight = FontWeight.Bold)
+                Text(backLabel, color = Color.White, fontWeight = FontWeight.Bold)
             }
         }
 

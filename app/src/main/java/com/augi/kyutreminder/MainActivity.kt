@@ -1,5 +1,6 @@
 package com.augi.kyutreminder
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -9,14 +10,20 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.augi.kyutreminder.alarm.AlarmScheduler
+import com.augi.kyutreminder.data.Reminder
+import com.augi.kyutreminder.data.ReminderRepository
 import com.augi.kyutreminder.ui.add.AddScreen
 import com.augi.kyutreminder.ui.alarm.AlarmScreen
 import com.augi.kyutreminder.ui.calendar.CalendarScreen
@@ -28,27 +35,57 @@ import com.augi.kyutreminder.ui.home.HomeScreen
 import com.augi.kyutreminder.ui.settings.SettingsScreen
 import com.augi.kyutreminder.ui.tasks.TasksScreen
 import com.augi.kyutreminder.ui.theme.KyutReminderTheme
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 // Entry point of the app. Like index.html in my web projects.
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Alarm Review button opens the app straight to Tasks.
+        val startScreen = if (
+            intent.getStringExtra(AlarmScheduler.EXTRA_OPEN_SCREEN) == AlarmScheduler.OPEN_TASKS
+        ) {
+            KyutScreen.Tasks
+        } else {
+            KyutScreen.Home
+        }
         setContent {
             KyutReminderTheme {
-                KyutApp()
+                KyutApp(startScreen = startScreen)
             }
         }
+    }
+
+    // If the app is already open and the alarm sends me here,
+    // restart with the new intent so Tasks opens.
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        recreate()
     }
 }
 
 // Main screen holder. It switches between the 5 screens and the alarm.
 // No navigation library yet, simple state is enough for now.
+// Reminders come from the local database as a Flow, so every
+// screen updates by itself when data changes.
 @Composable
-fun KyutApp() {
-    var screen by remember { mutableStateOf(KyutScreen.Home) }
+fun KyutApp(startScreen: KyutScreen = KyutScreen.Home) {
+    val context = LocalContext.current
+    val repository = remember { ReminderRepository(context) }
+    val scope = rememberCoroutineScope()
+    val reminders by repository.reminders.collectAsState(initial = emptyList())
+
+    var screen by remember { mutableStateOf(startScreen) }
     var toast by remember { mutableStateOf<String?>(null) }
+
+    // First run adds the starter reminders and arms them.
+    LaunchedEffect(Unit) {
+        launch(Dispatchers.IO) { repository.ensureSeeded() }
+    }
 
     // Toast hides itself after a few seconds.
     LaunchedEffect(toast) {
@@ -58,7 +95,7 @@ fun KyutApp() {
         }
     }
 
-    // Alarm takes the whole screen, no bottom nav while it rings.
+    // Alarm preview takes the whole screen, no bottom nav.
     if (screen == KyutScreen.Alarm) {
         AlarmScreen(onBack = { screen = KyutScreen.Home })
         return
@@ -67,14 +104,37 @@ fun KyutApp() {
     MeshBackground {
         Box(Modifier.fillMaxSize()) {
             when (screen) {
-                KyutScreen.Home -> HomeScreen(onBellClick = { screen = KyutScreen.Alarm })
+                KyutScreen.Home -> HomeScreen(
+                    reminders = reminders,
+                    onBellClick = { screen = KyutScreen.Alarm }
+                )
                 KyutScreen.Calendar -> CalendarScreen(
+                    reminders = reminders,
                     onSyncClick = { toast = "Kyut syncs this calendar while you are on Wi-Fi." }
                 )
                 KyutScreen.Add -> AddScreen(
-                    onSave = { toast = "Saved, sir. Alarm armed on this phone. It fires even offline." }
+                    onSave = { reminder: Reminder ->
+                        scope.launch(Dispatchers.IO) { repository.add(reminder) }
+                        toast = "Saved, sir. Alarm armed on this phone. It fires even offline."
+                        screen = KyutScreen.Tasks
+                    },
+                    showToast = { toast = it }
                 )
-                KyutScreen.Tasks -> TasksScreen(showToast = { toast = it })
+                KyutScreen.Tasks -> TasksScreen(
+                    reminders = reminders,
+                    onToggleDone = { reminder ->
+                        scope.launch(Dispatchers.IO) {
+                            repository.setDone(reminder, !reminder.done)
+                        }
+                    },
+                    onRemove = { reminder ->
+                        scope.launch(Dispatchers.IO) { repository.remove(reminder) }
+                    },
+                    onUndoRemove = { reminder ->
+                        scope.launch(Dispatchers.IO) { repository.restore(reminder) }
+                    },
+                    showToast = { toast = it }
+                )
                 KyutScreen.Settings -> SettingsScreen(
                     showToast = { toast = it }
                 )

@@ -66,10 +66,13 @@ fun KyutBottomNav(current: KyutScreen, onSelect: (KyutScreen) -> Unit) {
             NavIcon(Icons.Outlined.Checklist, "Tasks", current == KyutScreen.Tasks) { onSelect(KyutScreen.Tasks) }
             NavIcon(Icons.Outlined.Person, "Settings", current == KyutScreen.Settings) { onSelect(KyutScreen.Settings) }
         }
-        // Raised Add circle. Sits above the pill, full circle visible.
+        // Raised Add circle. Sits just above the pill, full
+        // circle visible. The top padding lowers it a little
+        // so it does not float too high above the nav.
         Box(
             modifier = Modifier
                 .align(Alignment.TopCenter)
+                .padding(top = 10.dp)
                 .size(62.dp)
                 .shadow(16.dp, CircleShape, ambientColor = CoralPink.copy(alpha = 0.45f), spotColor = CoralPink.copy(alpha = 0.45f))
                 .clip(CircleShape)

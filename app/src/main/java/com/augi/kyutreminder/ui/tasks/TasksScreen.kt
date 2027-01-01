@@ -38,8 +38,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.augi.kyutreminder.data.SampleData
-import com.augi.kyutreminder.data.TaskItem
+import com.augi.kyutreminder.data.Reminder
+import com.augi.kyutreminder.data.ReminderFormat
 import com.augi.kyutreminder.ui.components.ArmedStatus
 import com.augi.kyutreminder.ui.components.BottomSpacer
 import com.augi.kyutreminder.ui.components.KyutMascot
@@ -49,18 +49,27 @@ import com.augi.kyutreminder.ui.components.glassCard
 import com.augi.kyutreminder.ui.theme.CoralPink
 import com.augi.kyutreminder.ui.theme.Ink
 import com.augi.kyutreminder.ui.theme.MutedInk
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 // Tasks screen. This is where I check finished work.
-// Marking done is what stops the alarms.
+// Marking done is what stops the alarms, for real now:
+// it writes to the database and cancels the alarm.
 @Composable
-fun TasksScreen(showToast: (String) -> Unit) {
-    // Local state for now. Later this reads from the database.
-    var tasks by remember { mutableStateOf(SampleData.tasks) }
-    var taskToRemove by remember { mutableStateOf<TaskItem?>(null) }
-    var lastRemoved by remember { mutableStateOf<TaskItem?>(null) }
+fun TasksScreen(
+    reminders: List<Reminder>,
+    onToggleDone: (Reminder) -> Unit,
+    onRemove: (Reminder) -> Unit,
+    onUndoRemove: (Reminder) -> Unit,
+    showToast: (String) -> Unit
+) {
+    var taskToRemove by remember { mutableStateOf<Reminder?>(null) }
+    var lastRemoved by remember { mutableStateOf<Reminder?>(null) }
+    val todayLabel = SimpleDateFormat("EEEE, MMM d", Locale.getDefault()).format(Date())
 
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader("Friday, Jan 1", "Your tasks")
+        ScreenHeader(todayLabel, "Your tasks")
         LazyColumn(contentPadding = PaddingValues(bottom = 8.dp)) {
             item {
                 Row(
@@ -74,9 +83,9 @@ fun TasksScreen(showToast: (String) -> Unit) {
                 ) {
                     KyutMascot(tileSize = 54.dp)
                     Column(Modifier.weight(1f)) {
-                        Text("Kyut is preparing a task", color = Ink, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                        Text("Kyut is watching your tasks", color = Ink, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.height(4.dp))
-                        MutedText("Started in its side chat. Waiting for you to review.")
+                        MutedText("Check a task done here and its alarms stop.")
                     }
                     ArmedStatus("Working")
                 }
@@ -93,26 +102,41 @@ fun TasksScreen(showToast: (String) -> Unit) {
                     ) {
                         Text("Task removed.", color = Ink, modifier = Modifier.weight(1f))
                         TextButton(onClick = {
-                            lastRemoved?.let { removed -> tasks = tasks + removed }
+                            lastRemoved?.let { removed -> onUndoRemove(removed) }
                             lastRemoved = null
-                            showToast("Task restored, sir.")
+                            showToast("Task restored, sir. Alarms re-armed.")
                         }) {
                             Text("Undo", color = CoralPink, fontWeight = FontWeight.Bold)
                         }
                     }
                     Spacer(Modifier.height(14.dp))
                 }
+                if (reminders.isEmpty()) {
+                    Column(
+                        modifier = Modifier
+                            .padding(horizontal = 22.dp)
+                            .fillMaxWidth()
+                            .glassCard(26.dp)
+                            .padding(18.dp)
+                    ) {
+                        Text("No tasks yet, sir.", color = Ink, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(4.dp))
+                        MutedText("Add a reminder with the + button.")
+                    }
+                    Spacer(Modifier.height(14.dp))
+                }
             }
-            items(tasks, key = { it.id }) { task ->
+            items(reminders, key = { it.id }) { reminder ->
                 TaskRow(
-                    task = task,
+                    reminder = reminder,
                     onToggle = {
-                        tasks = tasks.map {
-                            if (it.id == task.id) it.copy(done = !it.done) else it
-                        }
-                        showToast(if (!task.done) "Marked done, sir. Alarms stopped." else "Reopened, sir.")
+                        onToggleDone(reminder)
+                        showToast(
+                            if (!reminder.done) "Marked done, sir. Alarms stopped."
+                            else "Reopened, sir. Alarms re-armed."
+                        )
                     },
-                    onLongPress = { taskToRemove = task }
+                    onLongPress = { taskToRemove = reminder }
                 )
                 Spacer(Modifier.height(14.dp))
             }
@@ -122,15 +146,15 @@ fun TasksScreen(showToast: (String) -> Unit) {
 
     // Confirm first before removing. Remove is different from done,
     // done keeps the record, remove deletes the reminder.
-    taskToRemove?.let { task ->
+    taskToRemove?.let { reminder ->
         AlertDialog(
             onDismissRequest = { taskToRemove = null },
             title = { Text("Remove this task?") },
-            text = { Text("This removes the reminder. It is different from marking it done.") },
+            text = { Text("This removes the reminder and cancels its alarms. It is different from marking it done.") },
             confirmButton = {
                 TextButton(onClick = {
-                    tasks = tasks.filterNot { it.id == task.id }
-                    lastRemoved = task
+                    onRemove(reminder)
+                    lastRemoved = reminder
                     taskToRemove = null
                     showToast("Task removed, sir. Undo is available.")
                 }) {
@@ -150,7 +174,7 @@ fun TasksScreen(showToast: (String) -> Unit) {
 // One task card. Tap the circle to mark done,
 // long press the card to remove it.
 @Composable
-private fun TaskRow(task: TaskItem, onToggle: () -> Unit, onLongPress: () -> Unit) {
+private fun TaskRow(reminder: Reminder, onToggle: () -> Unit, onLongPress: () -> Unit) {
     Row(
         modifier = Modifier
             .padding(horizontal = 22.dp)
@@ -165,27 +189,29 @@ private fun TaskRow(task: TaskItem, onToggle: () -> Unit, onLongPress: () -> Uni
             modifier = Modifier
                 .size(28.dp)
                 .clip(CircleShape)
-                .background(if (task.done) CoralPink else Color.White.copy(alpha = 0.75f))
-                .border(2.dp, if (task.done) CoralPink else Color(0xFFCFC9E6), CircleShape)
+                .background(if (reminder.done) CoralPink else Color.White.copy(alpha = 0.75f))
+                .border(2.dp, if (reminder.done) CoralPink else Color(0xFFCFC9E6), CircleShape)
                 .clickable { onToggle() },
             contentAlignment = Alignment.Center
         ) {
-            if (task.done) {
+            if (reminder.done) {
                 Icon(Icons.Outlined.Check, contentDescription = "Done", tint = Color.White, modifier = Modifier.size(17.dp))
             }
         }
         Column(Modifier.weight(1f)) {
-            Text(task.title, color = Ink, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+            Text(reminder.title, color = Ink, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(4.dp))
-            MutedText(task.detail)
+            MutedText(
+                ReminderFormat.fullLabel(reminder.dueAtMillis) + ". " + reminder.detail
+            )
         }
         Text(
-            task.priority,
-            color = if (task.priority == "High") Color(0xFFC2184F) else MutedInk,
+            reminder.category,
+            color = MutedInk,
             style = MaterialTheme.typography.labelSmall,
             modifier = Modifier
                 .clip(RoundedCornerShape(999.dp))
-                .background(if (task.priority == "High") Color(0xFFFFE0EA) else Color.White.copy(alpha = 0.75f))
+                .background(Color.White.copy(alpha = 0.75f))
                 .padding(horizontal = 10.dp, vertical = 6.dp)
         )
     }

@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Book
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.MailOutline
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -31,8 +32,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.augi.kyutreminder.data.ReminderItem
-import com.augi.kyutreminder.data.SampleData
+import com.augi.kyutreminder.data.Reminder
+import com.augi.kyutreminder.data.ReminderFormat
 import com.augi.kyutreminder.ui.components.AnalogClock
 import com.augi.kyutreminder.ui.components.ArmedStatus
 import com.augi.kyutreminder.ui.components.BottomSpacer
@@ -42,10 +43,16 @@ import com.augi.kyutreminder.ui.components.SectionTitle
 import com.augi.kyutreminder.ui.components.glassCard
 import com.augi.kyutreminder.ui.theme.CoralPink
 import com.augi.kyutreminder.ui.theme.Ink
+import com.augi.kyutreminder.ui.theme.Lavender
+import com.augi.kyutreminder.ui.theme.Peach
 
-// Home screen. Clock card on top, then upcoming reminders.
+// Home screen. Clock card on top, then upcoming reminders
+// from the local database.
 @Composable
-fun HomeScreen(onBellClick: () -> Unit) {
+fun HomeScreen(reminders: List<Reminder>, onBellClick: () -> Unit) {
+    val upcoming = reminders.filter { !it.done }
+    val next = upcoming.firstOrNull()
+
     Column(Modifier.fillMaxSize()) {
         // Header is outside the LazyColumn so it stays sticky.
         ScreenHeader("Good day, sir", "Kyut Reminder", showMascot = true, onBellClick = onBellClick)
@@ -69,20 +76,42 @@ fun HomeScreen(onBellClick: () -> Unit) {
                     }
                     Spacer(Modifier.height(14.dp))
                     Text(
-                        "Next: Monthsary with Ms. Ganda",
+                        if (next != null) "Next: " + next.title else "Nothing coming up, sir",
                         color = Ink,
                         style = MaterialTheme.typography.titleMedium,
                         textAlign = TextAlign.Center
                     )
                     Spacer(Modifier.height(6.dp))
-                    MutedText("Today, all day. Offline alarm armed.")
+                    MutedText(
+                        if (next != null) {
+                            ReminderFormat.fullLabel(next.dueAtMillis) + ". Offline alarm armed."
+                        } else {
+                            "Add a reminder and I will guard it offline."
+                        }
+                    )
                 }
                 SectionTitle("Upcoming")
             }
             // Upcoming reminders. No on and off switches here,
             // reminders stay armed until I mark them done.
-            items(SampleData.upcoming) { item ->
-                UpcomingRow(item)
+            if (upcoming.isEmpty()) {
+                item {
+                    Column(
+                        modifier = Modifier
+                            .padding(horizontal = 22.dp)
+                            .fillMaxWidth()
+                            .glassCard(26.dp)
+                            .padding(18.dp)
+                    ) {
+                        Text("All clear, sir.", color = Ink, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(4.dp))
+                        MutedText("No upcoming reminders. Tap + to add one.")
+                    }
+                    Spacer(Modifier.height(14.dp))
+                }
+            }
+            items(upcoming, key = { it.id }) { reminder ->
+                UpcomingRow(reminder)
                 Spacer(Modifier.height(14.dp))
             }
             item { BottomSpacer() }
@@ -92,12 +121,8 @@ fun HomeScreen(onBellClick: () -> Unit) {
 
 // One upcoming reminder card with icon, title, and armed status.
 @Composable
-private fun UpcomingRow(item: ReminderItem) {
-    val icon: ImageVector = when (item.id) {
-        1 -> Icons.Outlined.FavoriteBorder
-        2 -> Icons.Outlined.Book
-        else -> Icons.Outlined.MailOutline
-    }
+private fun UpcomingRow(reminder: Reminder) {
+    val color = categoryColor(reminder.category)
     Row(
         modifier = Modifier
             .padding(horizontal = 22.dp)
@@ -111,33 +136,39 @@ private fun UpcomingRow(item: ReminderItem) {
             Modifier
                 .size(54.dp)
                 .clip(RoundedCornerShape(18.dp))
-                .background(item.color.copy(alpha = 0.14f)),
+                .background(color.copy(alpha = 0.14f)),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, contentDescription = null, tint = item.color, modifier = Modifier.size(27.dp))
+            Icon(categoryIcon(reminder.category), contentDescription = null, tint = color, modifier = Modifier.size(27.dp))
         }
         Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(item.title, color = Ink, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-                if (item.tag != null) {
-                    Text(
-                        item.tag,
-                        color = Color.White,
-                        style = MaterialTheme.typography.labelSmall,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(CoralPink)
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
-                }
-            }
+            Text(reminder.title, color = Ink, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(4.dp))
-            MutedText(item.detail)
+            MutedText(reminder.detail)
         }
         Column(horizontalAlignment = Alignment.End) {
-            Text(item.whenLabel, color = Ink, style = MaterialTheme.typography.titleMedium)
+            Text(ReminderFormat.dayLabel(reminder.dueAtMillis), color = Ink, style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(5.dp))
-            ArmedStatus(item.statusLabel)
+            ArmedStatus(ReminderFormat.timeLabel(reminder.dueAtMillis))
         }
+    }
+}
+
+// Category color and icon, shared style across screens.
+fun categoryColor(category: String): Color {
+    return when (category) {
+        "Personal" -> CoralPink
+        "School" -> Lavender
+        "Government" -> Peach
+        else -> CoralPink
+    }
+}
+
+fun categoryIcon(category: String): ImageVector {
+    return when (category) {
+        "Personal" -> Icons.Outlined.FavoriteBorder
+        "School" -> Icons.Outlined.Book
+        "Company" -> Icons.Outlined.MailOutline
+        else -> Icons.Outlined.Notifications
     }
 }

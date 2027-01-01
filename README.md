@@ -33,6 +33,7 @@ I still review and submit my own school work. The app does not submit anything f
 - Kotlin
 - Jetpack Compose
 - Material 3
+- Room local database
 - Android Studio
 - Google Calendar sync for version 1
 
@@ -54,6 +55,7 @@ The first Gradle sync needs internet because Android Studio will download the pr
 app/src/main/java/com/augi/kyutreminder/
   MainActivity.kt
   data/
+  alarm/
   ui/
     home/
     calendar/
@@ -69,22 +71,23 @@ The files are split by screen and by concern. This keeps the project easier to r
 
 ## Current status
 
-Checkpoint 1 is the project skeleton and the full UI design with sample data.
+Checkpoint 3 is local reminders working end to end.
 
-Done in this checkpoint:
+Done so far:
 
 - Native Kotlin and Jetpack Compose project setup
 - Home, Calendar, Add, Tasks, Settings, and Alarm screens
 - Working analog clock
 - Sticky screen headers and sticky bottom navigation
 - Toast messages from the top
-- Remove task flow with confirm and undo
-- Alarm sound settings design
+- Real alarm scheduling with sound, vibration, snooze, and full screen pop up
+- Local database with Room, so reminders are saved on the phone
+- Add, mark done, remove, and undo reminders, with alarms armed and cancelled correctly
+- Early warnings 1 day and 1 hour before a deadline
+- Alarms restored after the phone restarts
 
 Next checkpoints:
 
-- Local database for real reminders
-- Real alarm scheduling and sound playback
 - Google Calendar sign in and sync
 - Final polish and APK build
 

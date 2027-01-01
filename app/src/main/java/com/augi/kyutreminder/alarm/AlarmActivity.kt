@@ -12,7 +12,11 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import com.augi.kyutreminder.MainActivity
 import com.augi.kyutreminder.ui.alarm.AlarmScreen
+import com.augi.kyutreminder.data.ReminderRepository
 import com.augi.kyutreminder.ui.theme.KyutReminderTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 // The ringing alarm screen. Shows over the lock screen and
 // turns the screen on, like a real alarm clock.
@@ -31,6 +35,9 @@ class AlarmActivity : ComponentActivity() {
         val detail = intent.getStringExtra(AlarmScheduler.EXTRA_DETAIL)
             ?: "Sir, action needed."
         val snoozeMinutes = intent.getIntExtra(AlarmScheduler.EXTRA_SNOOZE_MINUTES, 60)
+        val reminderId = intent.getLongExtra(AlarmScheduler.EXTRA_REMINDER_ID, 0L)
+        val deadlineLabel = intent.getStringExtra(AlarmScheduler.EXTRA_DEADLINE_LABEL)
+            ?: "Due now"
 
         // Start the sound and vibration right away.
         AlarmSoundPlayer.start(this)
@@ -40,14 +47,17 @@ class AlarmActivity : ComponentActivity() {
                 AlarmScreen(
                     title = title,
                     detail = detail,
+                    deadlineLabel = deadlineLabel,
+                    estimateLabel = "Review\nthen submit",
+                    backLabel = "Done",
                     snoozeLabel = if (snoozeMinutes < 60) {
                         "Snooze $snoozeMinutes min"
                     } else {
                         "Snooze 1 hour"
                     },
                     onReview = { reviewClicked() },
-                    onSnooze = { snoozeClicked(title, detail, snoozeMinutes) },
-                    onBack = { doneClicked() }
+                    onSnooze = { snoozeClicked(reminderId, title, detail, deadlineLabel, snoozeMinutes) },
+                    onBack = { doneClicked(reminderId) }
                 )
             }
         }
@@ -86,8 +96,6 @@ class AlarmActivity : ComponentActivity() {
     private fun reviewClicked() {
         AlarmSoundPlayer.stop()
         NotificationHelper.cancelAlarmNotification(this)
-        AlarmPrefs.clearNextAlarm(this)
-        NotificationHelper.cancelArmedNotification(this)
         handler.postDelayed({
             val keyguard = getSystemService(KeyguardManager::class.java)
             if (keyguard != null && keyguard.isKeyguardLocked && Build.VERSION.SDK_INT >= 26) {
@@ -103,26 +111,37 @@ class AlarmActivity : ComponentActivity() {
         }, 900L)
     }
 
-    private fun snoozeClicked(title: String, detail: String, snoozeMinutes: Int) {
+    private fun snoozeClicked(
+        reminderId: Long,
+        title: String,
+        detail: String,
+        deadlineLabel: String,
+        snoozeMinutes: Int
+    ) {
         AlarmSoundPlayer.stop()
         NotificationHelper.cancelAlarmNotification(this)
-        AlarmScheduler.schedule(
+        AlarmScheduler.scheduleSnooze(
             context = this,
-            triggerAtMillis = System.currentTimeMillis() + snoozeMinutes * 60_000L,
+            reminderId = reminderId,
             title = title,
             detail = detail,
+            deadlineLabel = deadlineLabel,
             snoozeMinutes = snoozeMinutes
         )
         // Small delay so the snoozed toast is seen first.
         handler.postDelayed({ finish() }, 900L)
     }
 
-    // Back to app button acts as Done. Sound stops, alarm ends.
-    private fun doneClicked() {
+    // Done button. Sound stops, reminder is marked done
+    // in the database so its alarms stay off.
+    private fun doneClicked(reminderId: Long) {
         AlarmSoundPlayer.stop()
         NotificationHelper.cancelAlarmNotification(this)
-        AlarmPrefs.clearNextAlarm(this)
-        NotificationHelper.cancelArmedNotification(this)
+        if (reminderId != 0L) {
+            CoroutineScope(Dispatchers.IO).launch {
+                ReminderRepository(this@AlarmActivity).markDoneById(reminderId)
+            }
+        }
         finish()
     }
 
@@ -130,6 +149,8 @@ class AlarmActivity : ComponentActivity() {
         startActivity(
             Intent(this, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                // Review lands on Tasks, where I check it done.
+                putExtra(AlarmScheduler.EXTRA_OPEN_SCREEN, AlarmScheduler.OPEN_TASKS)
             }
         )
         finish()

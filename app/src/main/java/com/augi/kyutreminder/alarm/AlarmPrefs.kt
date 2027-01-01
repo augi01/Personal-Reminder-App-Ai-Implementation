@@ -17,8 +17,6 @@ object AlarmPrefs {
     private const val KEY_CUSTOM_PATH = "custom_path"
     private const val KEY_ESCALATING = "escalating"
     private const val KEY_VIBRATION = "vibration"
-    private const val KEY_NEXT_TRIGGER = "next_trigger"
-    private const val KEY_NEXT_TITLE = "next_title"
 
     private fun prefs(context: Context) =
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
@@ -57,26 +55,5 @@ object AlarmPrefs {
 
     fun setVibration(context: Context, value: Boolean) {
         prefs(context).edit().putBoolean(KEY_VIBRATION, value).apply()
-    }
-
-    // Remember the next alarm so it can be restored after a reboot.
-    fun saveNextAlarm(context: Context, triggerAtMillis: Long, title: String) {
-        prefs(context).edit()
-            .putLong(KEY_NEXT_TRIGGER, triggerAtMillis)
-            .putString(KEY_NEXT_TITLE, title)
-            .apply()
-    }
-
-    fun nextTrigger(context: Context): Long =
-        prefs(context).getLong(KEY_NEXT_TRIGGER, 0L)
-
-    fun nextTitle(context: Context): String =
-        prefs(context).getString(KEY_NEXT_TITLE, "Reminder") ?: "Reminder"
-
-    fun clearNextAlarm(context: Context) {
-        prefs(context).edit()
-            .remove(KEY_NEXT_TRIGGER)
-            .remove(KEY_NEXT_TITLE)
-            .apply()
     }
 }

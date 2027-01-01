@@ -2,6 +2,7 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ksp)
 }
 
 android {
@@ -50,5 +51,10 @@ dependencies {
     // Used directly for the clock tick and toast timer, so declare it here
     // instead of relying on another library bringing it in.
     implementation(libs.kotlinx.coroutines.android)
+    // Local database for reminders. Room is the standard
+    // Android way, KSP generates the database code at build time.
+    implementation(libs.androidx.room.runtime)
+    implementation(libs.androidx.room.ktx)
+    ksp(libs.androidx.room.compiler)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }

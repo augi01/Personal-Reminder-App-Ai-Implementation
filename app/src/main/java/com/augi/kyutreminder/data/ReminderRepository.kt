@@ -1,0 +1,106 @@
+package com.augi.kyutreminder.data
+
+import android.content.Context
+import com.augi.kyutreminder.alarm.AlarmScheduler
+import kotlinx.coroutines.flow.Flow
+import java.util.Calendar
+
+// Middle layer between the screens and the database.
+// It also arms and cancels alarms, so saving a reminder
+// and scheduling its alarm always happen together.
+class ReminderRepository(context: Context) {
+
+    private val appContext = context.applicationContext
+    private val dao = KyutDatabase.get(appContext).reminderDao()
+
+    val reminders: Flow<List<Reminder>> = dao.observeAll()
+
+    // First run only: add my real starter reminders so the
+    // app is not empty. They are normal rows after that,
+    // I can mark them done or remove them like any other.
+    suspend fun ensureSeeded() {
+        if (dao.count() > 0) return
+        val seeds = listOf(
+            Reminder(
+                title = "Monthsary with Ms. Ganda",
+                detail = "Personal. Every 1st of the month.",
+                dueAtMillis = dateMillis(2027, 2, 1, 9, 0),
+                category = "Personal",
+                alarmStyle = AlarmScheduler.STYLE_FULL,
+                seeded = true
+            ),
+            Reminder(
+                title = "Capstone printing check",
+                detail = "IT17. Check the latest defense info first.",
+                dueAtMillis = dateMillis(2027, 2, 8, 9, 0),
+                category = "School",
+                alarmStyle = AlarmScheduler.STYLE_FULL,
+                seeded = true
+            ),
+            Reminder(
+                title = "CSC review begins",
+                detail = "Exam on Mar 14. Bring your review topics.",
+                dueAtMillis = dateMillis(2027, 2, 14, 9, 0),
+                category = "Government",
+                alarmStyle = AlarmScheduler.STYLE_FULL,
+                seeded = true
+            )
+        )
+        seeds.forEach { seed ->
+            val id = dao.insert(seed)
+            AlarmScheduler.scheduleReminder(appContext, seed.copy(id = id))
+        }
+    }
+
+    // Save a new reminder and arm its alarms.
+    // Returns the saved reminder with its real id.
+    suspend fun add(reminder: Reminder): Reminder {
+        val id = dao.insert(reminder)
+        val saved = reminder.copy(id = id)
+        if (!saved.done) AlarmScheduler.scheduleReminder(appContext, saved)
+        return saved
+    }
+
+    // Done stops the alarms. Reopening arms them again
+    // if the due time is still in the future.
+    suspend fun setDone(reminder: Reminder, done: Boolean) {
+        val updated = reminder.copy(done = done)
+        dao.update(updated)
+        if (done) {
+            AlarmScheduler.cancelReminder(appContext, reminder.id)
+        } else {
+            AlarmScheduler.scheduleReminder(appContext, updated)
+        }
+    }
+
+    // Remove deletes the row and cancels its alarms.
+    suspend fun remove(reminder: Reminder) {
+        AlarmScheduler.cancelReminder(appContext, reminder.id)
+        dao.delete(reminder)
+    }
+
+    // Undo after remove. Same id goes back in, alarms re-armed.
+    suspend fun restore(reminder: Reminder) {
+        dao.insert(reminder)
+        if (!reminder.done) AlarmScheduler.scheduleReminder(appContext, reminder)
+    }
+
+    // Used by the alarm screen Done button and after reboot.
+    suspend fun markDoneById(id: Long) {
+        val reminder = dao.byId(id) ?: return
+        setDone(reminder, true)
+    }
+
+    suspend fun rescheduleAllFuture() {
+        dao.futureUndone(System.currentTimeMillis()).forEach { reminder ->
+            AlarmScheduler.scheduleReminder(appContext, reminder)
+        }
+    }
+
+    private fun dateMillis(year: Int, month: Int, day: Int, hour: Int, minute: Int): Long {
+        val calendar = Calendar.getInstance()
+        calendar.set(year, month - 1, day, hour, minute, 0)
+        calendar.set(Calendar.MILLISECOND, 0)
+        return calendar.timeInMillis
+    }
+}

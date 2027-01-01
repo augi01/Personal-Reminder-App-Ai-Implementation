@@ -30,7 +30,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material.icons.outlined.VolumeUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -39,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -78,6 +78,9 @@ fun SettingsScreen(showToast: (String) -> Unit) {
     var customName by remember { mutableStateOf(AlarmPrefs.customName(context)) }
     var escalating by remember { mutableStateOf(AlarmPrefs.escalating(context)) }
     var vibration by remember { mutableStateOf(AlarmPrefs.vibration(context)) }
+    // Bumped after returning from a system settings page,
+    // so the permission status lines re-check themselves.
+    var permissionRefresh by remember { mutableIntStateOf(0) }
     var routine by remember { mutableStateOf(true) }
     var essays by remember { mutableStateOf(true) }
     var companyMail by remember { mutableStateOf(true) }
@@ -103,12 +106,21 @@ fun SettingsScreen(showToast: (String) -> Unit) {
         }
     }
 
+    // Opens a system settings page and refreshes the
+    // permission status lines when I come back.
+    val settingsPage = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        permissionRefresh++
+    }
+
     // Notification permission, asked when the test alarm is tapped.
     val notificationPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
-            startTestAlarm(context, showToast)
+            permissionRefresh++
+            startTestAlarm(context, showToast) { intent -> settingsPage.launch(intent) }
         } else {
             showToast("Notifications are off, sir. The alarm needs them.")
         }
@@ -201,10 +213,55 @@ fun SettingsScreen(showToast: (String) -> Unit) {
                         ) {
                             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
                         } else {
-                            startTestAlarm(context, showToast)
+                            startTestAlarm(context, showToast) { intent ->
+                                settingsPage.launch(intent)
+                            }
                         }
                     }) {
                         Text("Test alarm", color = CoralPink, fontWeight = FontWeight.Bold)
+                    }
+                }
+
+                // Permission status, so I can see exactly what is
+                // missing when the alarm does not pop up by itself.
+                // Tapping a not allowed line opens its settings page.
+                // permissionRefresh in the key forces a re-check
+                // after coming back from system settings.
+                val notificationsOn = remember(permissionRefresh) {
+                    NotificationHelper.notificationsEnabled(context)
+                }
+                val fullScreenOn = remember(permissionRefresh) {
+                    NotificationHelper.canUseFullScreenIntent(context)
+                }
+                val exactOn = remember(permissionRefresh) {
+                    AlarmScheduler.canScheduleExact(context)
+                }
+                PermissionStatusRow(
+                    label = "Notifications",
+                    allowed = notificationsOn,
+                    allowedText = "on",
+                    blockedText = "off, tap to allow"
+                ) {
+                    settingsPage.launch(appNotificationSettingsIntent(context))
+                }
+                PermissionStatusRow(
+                    label = "Full-screen alarm pop-up",
+                    allowed = fullScreenOn,
+                    allowedText = "allowed",
+                    blockedText = "not allowed, tap to allow"
+                ) {
+                    if (Build.VERSION.SDK_INT >= 34) {
+                        settingsPage.launch(fullScreenSettingsIntent(context))
+                    }
+                }
+                PermissionStatusRow(
+                    label = "Exact alarms",
+                    allowed = exactOn,
+                    allowedText = "allowed",
+                    blockedText = "not allowed, tap to allow"
+                ) {
+                    if (Build.VERSION.SDK_INT >= 31) {
+                        settingsPage.launch(exactAlarmSettingsIntent(context))
                     }
                 }
 
@@ -233,29 +290,99 @@ fun SettingsScreen(showToast: (String) -> Unit) {
 
 // Checks the alarm permissions first, then schedules the test.
 // If a permission is missing, it opens the right settings page.
-private fun startTestAlarm(context: android.content.Context, showToast: (String) -> Unit) {
+private fun startTestAlarm(
+    context: android.content.Context,
+    showToast: (String) -> Unit,
+    openSettings: (Intent) -> Unit
+) {
+    // Do not schedule silently if a permission is missing.
+    // Without full screen permission the alarm only sits in
+    // the status bar and never pops up by itself.
+    if (!NotificationHelper.notificationsEnabled(context)) {
+        showToast("Notifications are off, sir. Turn them on, then tap Test alarm again.")
+        openSettings(appNotificationSettingsIntent(context))
+        return
+    }
     if (!AlarmScheduler.canScheduleExact(context)) {
         showToast("Allow exact alarms for Kyut Reminder, sir, then tap Test alarm again.")
         if (Build.VERSION.SDK_INT >= 31) {
-            val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
-                data = Uri.parse("package:" + context.packageName)
-            }
-            context.startActivity(intent)
+            openSettings(exactAlarmSettingsIntent(context))
         }
         return
     }
     if (!NotificationHelper.canUseFullScreenIntent(context)) {
-        showToast("Allow full screen alarms for Kyut Reminder, sir, then tap Test alarm again.")
+        showToast("Allow full screen alarms, sir. Without it the alarm cannot pop up by itself.")
         if (Build.VERSION.SDK_INT >= 34) {
-            val intent = Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT).apply {
-                data = Uri.parse("package:" + context.packageName)
-            }
-            context.startActivity(intent)
+            openSettings(fullScreenSettingsIntent(context))
         }
         return
     }
     AlarmScheduler.scheduleTestAlarm(context)
     showToast("Test alarm in 10 seconds, sir. Lock your phone and wait.")
+}
+
+// Settings page for this app notifications.
+private fun appNotificationSettingsIntent(context: android.content.Context): Intent {
+    return Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+        putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+    }
+}
+
+// Settings page for exact alarms, Android 12 and up.
+private fun exactAlarmSettingsIntent(context: android.content.Context): Intent {
+    return Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+        data = Uri.parse("package:" + context.packageName)
+    }
+}
+
+// Settings page for full screen alarms, Android 14 and up.
+private fun fullScreenSettingsIntent(context: android.content.Context): Intent {
+    return Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT).apply {
+        data = Uri.parse("package:" + context.packageName)
+    }
+}
+
+// One permission status line under the test alarm button.
+// Green when allowed, pink and tappable when not.
+@Composable
+private fun PermissionStatusRow(
+    label: String,
+    allowed: Boolean,
+    allowedText: String,
+    blockedText: String,
+    onFixClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .padding(horizontal = 22.dp, vertical = 4.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(Color.White.copy(alpha = 0.45f))
+            .clickable(enabled = !allowed) { onFixClick() }
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Box(
+            Modifier
+                .size(9.dp)
+                .clip(CircleShape)
+                .background(if (allowed) Color(0xFF12B76A) else CoralPink)
+        )
+        Text(
+            label,
+            color = Ink,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            if (allowed) allowedText else blockedText,
+            color = if (allowed) Color(0xFF027A48) else Color(0xFFC2184F),
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Bold
+        )
+    }
 }
 
 // Copies the picked audio file into the app private storage.
