@@ -21,6 +21,12 @@
     <!-- Android 14 and up: media playback type service needs
          its own permission. The alarm sound is the playback. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <!-- Display over other apps. Xiaomi and Redmi phones block
+         the alarm screen from opening while the phone is in
+         use. A tiny invisible overlay shown for a moment lets
+         the alarm screen open. The user grants this in phone
+         settings, it is not automatic. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
     <application
         android:allowBackup="true"

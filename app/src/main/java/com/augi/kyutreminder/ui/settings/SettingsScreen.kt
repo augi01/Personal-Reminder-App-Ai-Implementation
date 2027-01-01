@@ -337,6 +337,9 @@ fun SettingsScreen(showToast: (String) -> Unit) {
                         val exactOn = remember(permissionRefresh) {
                             AlarmScheduler.canScheduleExact(context)
                         }
+                        val overlayOn = remember(permissionRefresh) {
+                            Settings.canDrawOverlays(context)
+                        }
                         PermissionStatusRow(
                             label = "Notifications",
                             allowed = notificationsOn,
@@ -365,12 +368,33 @@ fun SettingsScreen(showToast: (String) -> Unit) {
                                 settingsPage.launch(exactAlarmSettingsIntent(context))
                             }
                         }
+                        // Needed so the alarm can take the whole screen
+                        // while the phone is in use. Xiaomi and Redmi
+                        // phones block the alarm screen without this,
+                        // and it only shows a banner instead.
+                        PermissionStatusRow(
+                            label = "Display over other apps",
+                            allowed = overlayOn,
+                            allowedText = "allowed",
+                            blockedText = "not allowed, tap to allow"
+                        ) {
+                            try {
+                                settingsPage.launch(overlaySettingsIntent(context))
+                            } catch (e: Exception) {
+                                // Some phones have no overlay page.
+                                // Open the app details page instead.
+                                settingsPage.launch(appDetailsSettingsIntent(context))
+                            }
+                        }
 
                         // Phone brand settings can still block the pop-up
                         // even when every permission above is allowed.
                         Text(
-                            text = "If the alarm still does not pop up by itself, set this app " +
-                                "battery to Unrestricted and allow pop-up windows and " +
+                            text = "Display over other apps is what lets the alarm take " +
+                                "the whole screen while you are using the phone, " +
+                                "especially on Xiaomi and Redmi. If the alarm still " +
+                                "does not pop up by itself, also set this app battery " +
+                                "to Unrestricted and allow pop-up windows and " +
                                 "autostart in your phone settings.",
                             color = Ink.copy(alpha = 0.62f),
                             style = MaterialTheme.typography.bodyMedium,
@@ -403,6 +427,20 @@ fun SettingsScreen(showToast: (String) -> Unit) {
                                 Text("Test alarm", color = CoralPink, fontWeight = FontWeight.Bold)
                             }
                         }
+
+                        // What happened the last time an alarm tried to
+                        // take the whole screen. Screenshot this if the
+                        // alarm still only shows a banner.
+                        val lastLaunch = remember(permissionRefresh, moreOpen) {
+                            AlarmPrefs.lastLaunch(context)
+                        }
+                        Text(
+                            text = "Last alarm launch: " +
+                                (lastLaunch ?: "no alarm has rung yet."),
+                            color = Ink.copy(alpha = 0.62f),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(horizontal = 22.dp, vertical = 4.dp)
+                        )
 
                         SectionTitle("Google Calendar sync")
                         val calendarAllowed = remember(permissionRefresh, syncRefresh) {
@@ -539,6 +577,22 @@ private fun exactAlarmSettingsIntent(context: android.content.Context): Intent {
 // Settings page for full screen alarms, Android 14 and up.
 private fun fullScreenSettingsIntent(context: android.content.Context): Intent {
     return Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT).apply {
+        data = Uri.parse("package:" + context.packageName)
+    }
+}
+
+// Settings page for display over other apps. This is the
+// permission that lets the alarm take the whole screen
+// while the phone is in use, especially on Xiaomi phones.
+private fun overlaySettingsIntent(context: android.content.Context): Intent {
+    return Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION).apply {
+        data = Uri.parse("package:" + context.packageName)
+    }
+}
+
+// Fallback page if the phone has no overlay settings page.
+private fun appDetailsSettingsIntent(context: android.content.Context): Intent {
+    return Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
         data = Uri.parse("package:" + context.packageName)
     }
 }

@@ -92,6 +92,7 @@ Done so far:
 - Imported tasks arm offline alarms, done tasks do not come back, deleted events are removed
 - Sync on app open, on resume, every hour in the background, and with a Sync now button
 - Alarm takes the whole screen even when the phone is unlocked, through a foreground service
+- Display over other apps workaround so Xiaomi and Redmi phones let the alarm screen open while the phone is in use, with a last alarm launch note in Settings
 - Calendar pages between months with chevrons or swipe, with a Today button to jump back
 
 Next checkpoints:

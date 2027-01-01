@@ -17,6 +17,7 @@ object AlarmPrefs {
     private const val KEY_CUSTOM_PATH = "custom_path"
     private const val KEY_ESCALATING = "escalating"
     private const val KEY_VIBRATION = "vibration"
+    private const val KEY_LAST_LAUNCH = "last_alarm_launch"
 
     private fun prefs(context: Context) =
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
@@ -55,5 +56,15 @@ object AlarmPrefs {
 
     fun setVibration(context: Context, value: Boolean) {
         prefs(context).edit().putBoolean(KEY_VIBRATION, value).apply()
+    }
+
+    // Short note about the last alarm screen launch, shown
+    // in Settings. Helps check why the alarm did not take
+    // the whole screen, for example on Xiaomi phones.
+    fun lastLaunch(context: Context): String? =
+        prefs(context).getString(KEY_LAST_LAUNCH, null)
+
+    fun setLastLaunch(context: Context, value: String) {
+        prefs(context).edit().putString(KEY_LAST_LAUNCH, value).apply()
     }
 }
