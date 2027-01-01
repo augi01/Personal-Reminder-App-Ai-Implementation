@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.Book
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.MailOutline
@@ -158,8 +159,9 @@ private fun UpcomingRow(reminder: Reminder) {
 fun categoryColor(category: String): Color {
     return when (category) {
         "Personal" -> CoralPink
-        "School" -> Lavender
+        "School" -> Color(0xFFE11D48)
         "Government" -> Peach
+        "Company" -> Lavender
         else -> CoralPink
     }
 }
@@ -168,6 +170,7 @@ fun categoryIcon(category: String): ImageVector {
     return when (category) {
         "Personal" -> Icons.Outlined.FavoriteBorder
         "School" -> Icons.Outlined.Book
+        "Government" -> Icons.Outlined.AccountBalance
         "Company" -> Icons.Outlined.MailOutline
         else -> Icons.Outlined.Notifications
     }

@@ -61,12 +61,13 @@ object NotificationHelper {
         title: String,
         detail: String,
         deadlineLabel: String,
-        snoozeMinutes: Int
+        snoozeMinutes: Int,
+        category: String = "Personal"
     ) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         manager.notify(
             NOTIF_ID_ALARM,
-            buildAlarmNotification(context, reminderId, title, detail, deadlineLabel, snoozeMinutes)
+            buildAlarmNotification(context, reminderId, title, detail, deadlineLabel, snoozeMinutes, category)
         )
     }
 
@@ -79,7 +80,8 @@ object NotificationHelper {
         title: String,
         detail: String,
         deadlineLabel: String,
-        snoozeMinutes: Int
+        snoozeMinutes: Int,
+        category: String = "Personal"
     ): Notification {
         ensureChannels(context)
 
@@ -90,6 +92,7 @@ object NotificationHelper {
             putExtra(AlarmScheduler.EXTRA_DETAIL, detail)
             putExtra(AlarmScheduler.EXTRA_DEADLINE_LABEL, deadlineLabel)
             putExtra(AlarmScheduler.EXTRA_SNOOZE_MINUTES, snoozeMinutes)
+            putExtra(AlarmScheduler.EXTRA_CATEGORY, category)
         }
         val fullScreenPending = PendingIntent.getActivity(
             context,
@@ -105,6 +108,8 @@ object NotificationHelper {
             .setStyle(NotificationCompat.BigTextStyle().bigText(detail))
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setColor(categoryColorInt(category))
+            .setSubText(category)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
             .setAutoCancel(false)
@@ -113,19 +118,19 @@ object NotificationHelper {
             .addAction(
                 android.R.drawable.ic_lock_idle_alarm,
                 if (snoozeMinutes < 60) "Snooze $snoozeMinutes min" else "Snooze 1 hour",
-                actionPendingIntent(context, AlarmReceiver.ACTION_SNOOZE, reminderId, title, detail, deadlineLabel, snoozeMinutes, 2002)
+                actionPendingIntent(context, AlarmReceiver.ACTION_SNOOZE, reminderId, title, detail, deadlineLabel, snoozeMinutes, category, 2002)
             )
             .addAction(
                 android.R.drawable.checkbox_on_background,
                 "Done",
-                actionPendingIntent(context, AlarmReceiver.ACTION_DONE, reminderId, title, detail, deadlineLabel, snoozeMinutes, 2003)
+                actionPendingIntent(context, AlarmReceiver.ACTION_DONE, reminderId, title, detail, deadlineLabel, snoozeMinutes, category, 2003)
             )
             .build()
     }
 
     // Early warning notification. Loud heads up, but it does
     // not take over the screen. Tapping it opens Tasks.
-    fun showHeadsUpNotification(context: Context, reminderId: Long, title: String, detail: String) {
+    fun showHeadsUpNotification(context: Context, reminderId: Long, title: String, detail: String, category: String = "Personal") {
         ensureChannels(context)
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
 
@@ -146,6 +151,8 @@ object NotificationHelper {
             .setStyle(NotificationCompat.BigTextStyle().bigText(detail))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setColor(categoryColorInt(category))
+            .setSubText(category)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setAutoCancel(true)
             .setContentIntent(openTasks)
@@ -211,6 +218,7 @@ object NotificationHelper {
         detail: String,
         deadlineLabel: String,
         snoozeMinutes: Int,
+        category: String,
         requestCode: Int
     ): PendingIntent {
         val intent = Intent(context, AlarmReceiver::class.java).apply {
@@ -220,6 +228,7 @@ object NotificationHelper {
             putExtra(AlarmScheduler.EXTRA_DETAIL, detail)
             putExtra(AlarmScheduler.EXTRA_DEADLINE_LABEL, deadlineLabel)
             putExtra(AlarmScheduler.EXTRA_SNOOZE_MINUTES, snoozeMinutes)
+            putExtra(AlarmScheduler.EXTRA_CATEGORY, category)
         }
         return PendingIntent.getBroadcast(
             context,
@@ -227,5 +236,16 @@ object NotificationHelper {
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+    }
+
+    // Notification accent color per category, matching the
+    // full screen alarm design for that category.
+    private fun categoryColorInt(category: String): Int {
+        return when (category) {
+            "School" -> 0xFFE11D48.toInt()
+            "Government" -> 0xFFD97706.toInt()
+            "Company" -> 0xFF7C6CF0.toInt()
+            else -> 0xFFFF4D7E.toInt()
+        }
     }
 }

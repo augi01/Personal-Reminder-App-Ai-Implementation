@@ -38,6 +38,7 @@ class AlarmActivity : ComponentActivity() {
         val reminderId = intent.getLongExtra(AlarmScheduler.EXTRA_REMINDER_ID, 0L)
         val deadlineLabel = intent.getStringExtra(AlarmScheduler.EXTRA_DEADLINE_LABEL)
             ?: "Due now"
+        val category = intent.getStringExtra(AlarmScheduler.EXTRA_CATEGORY) ?: "Personal"
 
         // AlarmService normally started the sound already.
         // This call is a no-op then, and covers the fallback
@@ -50,6 +51,7 @@ class AlarmActivity : ComponentActivity() {
                     title = title,
                     detail = detail,
                     deadlineLabel = deadlineLabel,
+                    category = category,
                     estimateLabel = "Review\nthen submit",
                     backLabel = "Done",
                     snoozeLabel = if (snoozeMinutes < 60) {
@@ -58,7 +60,7 @@ class AlarmActivity : ComponentActivity() {
                         "Snooze 1 hour"
                     },
                     onReview = { reviewClicked() },
-                    onSnooze = { snoozeClicked(reminderId, title, detail, deadlineLabel, snoozeMinutes) },
+                    onSnooze = { snoozeClicked(reminderId, title, detail, deadlineLabel, snoozeMinutes, category) },
                     onBack = { doneClicked(reminderId) }
                 )
             }
@@ -119,7 +121,8 @@ class AlarmActivity : ComponentActivity() {
         title: String,
         detail: String,
         deadlineLabel: String,
-        snoozeMinutes: Int
+        snoozeMinutes: Int,
+        category: String
     ) {
         AlarmService.stop(this)
         AlarmSoundPlayer.stop()
@@ -130,7 +133,8 @@ class AlarmActivity : ComponentActivity() {
             title = title,
             detail = detail,
             deadlineLabel = deadlineLabel,
-            snoozeMinutes = snoozeMinutes
+            snoozeMinutes = snoozeMinutes,
+            category = category
         )
         // Small delay so the snoozed toast is seen first.
         handler.postDelayed({ finish() }, 900L)

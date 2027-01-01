@@ -25,6 +25,7 @@ object AlarmScheduler {
     const val EXTRA_KIND = "extra_kind"
     const val EXTRA_DEADLINE_LABEL = "extra_deadline_label"
     const val EXTRA_OPEN_SCREEN = "extra_open_screen"
+    const val EXTRA_CATEGORY = "extra_category"
 
     // What kind of alarm fired. Full takes over the screen,
     // heads up is a normal loud notification only.
@@ -60,7 +61,8 @@ object AlarmScheduler {
             title = "Test alarm, sir",
             detail = "This is the Kyut Reminder test. Sound, vibration, and full screen should all be working.",
             deadlineLabel = "Test\n10 seconds",
-            snoozeMinutes = 1
+            snoozeMinutes = 1,
+            category = "Personal"
         )
         NotificationHelper.showArmedNotification(context, "Test alarm in 10 seconds, sir.")
     }
@@ -86,7 +88,8 @@ object AlarmScheduler {
             title = reminder.title,
             detail = reminder.detail,
             deadlineLabel = deadlineLabel,
-            snoozeMinutes = 60
+            snoozeMinutes = 60,
+            category = reminder.category
         )
 
         // Early warnings, so I start days ahead, not last minute.
@@ -101,7 +104,8 @@ object AlarmScheduler {
                 title = "Tomorrow: " + reminder.title,
                 detail = reminder.detail + " Due " + ReminderFormat.fullLabel(reminder.dueAtMillis) + ".",
                 deadlineLabel = deadlineLabel,
-                snoozeMinutes = 60
+                snoozeMinutes = 60,
+                category = reminder.category
             )
         }
         val hourBefore = reminder.dueAtMillis - HOUR_MILLIS
@@ -115,7 +119,8 @@ object AlarmScheduler {
                 title = "In 1 hour: " + reminder.title,
                 detail = reminder.detail + " Due " + ReminderFormat.timeLabel(reminder.dueAtMillis) + ".",
                 deadlineLabel = deadlineLabel,
-                snoozeMinutes = 60
+                snoozeMinutes = 60,
+                category = reminder.category
             )
         }
 
@@ -133,7 +138,8 @@ object AlarmScheduler {
         title: String,
         detail: String,
         deadlineLabel: String,
-        snoozeMinutes: Int
+        snoozeMinutes: Int,
+        category: String = "Personal"
     ) {
         val code = if (reminderId == 0L) TEST_REQUEST_CODE else requestBase(reminderId)
         scheduleOne(
@@ -145,7 +151,8 @@ object AlarmScheduler {
             title = title,
             detail = detail,
             deadlineLabel = deadlineLabel,
-            snoozeMinutes = snoozeMinutes
+            snoozeMinutes = snoozeMinutes,
+            category = category
         )
     }
 
@@ -188,7 +195,8 @@ object AlarmScheduler {
         title: String,
         detail: String,
         deadlineLabel: String,
-        snoozeMinutes: Int
+        snoozeMinutes: Int,
+        category: String = "Personal"
     ) {
         val manager = context.getSystemService(AlarmManager::class.java) ?: return
 
@@ -200,6 +208,7 @@ object AlarmScheduler {
             putExtra(EXTRA_DETAIL, detail)
             putExtra(EXTRA_DEADLINE_LABEL, deadlineLabel)
             putExtra(EXTRA_SNOOZE_MINUTES, snoozeMinutes)
+            putExtra(EXTRA_CATEGORY, category)
         }
         val firePending = firePendingIntent(context, requestCode, fireIntent)
 

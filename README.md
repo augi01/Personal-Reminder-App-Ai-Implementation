@@ -96,6 +96,7 @@ Done so far:
 - Alarm takes the whole screen even when the phone is unlocked, through a foreground service
 - Display over other apps workaround so Xiaomi and Redmi phones let the alarm screen open while the phone is in use, with a last alarm launch note in Settings
 - Calendar pages between months with chevrons or swipe, with a Today button to jump back
+- Full screen alarm design changes by category: school deep red, personal coral pink, government amber, company lavender, each with its own icon and label
 
 Next checkpoints:
 

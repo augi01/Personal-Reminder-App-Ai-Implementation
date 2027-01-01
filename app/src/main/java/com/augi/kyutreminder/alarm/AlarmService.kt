@@ -43,7 +43,8 @@ class AlarmService : Service() {
             title: String,
             detail: String,
             deadlineLabel: String,
-            snoozeMinutes: Int
+            snoozeMinutes: Int,
+            category: String = "Personal"
         ): Boolean {
             val intent = Intent(context, AlarmService::class.java).apply {
                 putExtra(AlarmScheduler.EXTRA_REMINDER_ID, reminderId)
@@ -51,6 +52,7 @@ class AlarmService : Service() {
                 putExtra(AlarmScheduler.EXTRA_DETAIL, detail)
                 putExtra(AlarmScheduler.EXTRA_DEADLINE_LABEL, deadlineLabel)
                 putExtra(AlarmScheduler.EXTRA_SNOOZE_MINUTES, snoozeMinutes)
+                putExtra(AlarmScheduler.EXTRA_CATEGORY, category)
             }
             return try {
                 // minSdk is 26, so startForegroundService always exists.
@@ -96,13 +98,14 @@ class AlarmService : Service() {
         val deadlineLabel = intent.getStringExtra(AlarmScheduler.EXTRA_DEADLINE_LABEL)
             ?: "Due now"
         val snoozeMinutes = intent.getIntExtra(AlarmScheduler.EXTRA_SNOOZE_MINUTES, 60)
+        val category = intent.getStringExtra(AlarmScheduler.EXTRA_CATEGORY) ?: "Personal"
 
         // Same loud notification as before, now as the
         // foreground service notification. Its full screen
         // intent still covers the locked phone case, and
         // Snooze and Done actions work from the shade.
         val notification = NotificationHelper.buildAlarmNotification(
-            this, reminderId, title, detail, deadlineLabel, snoozeMinutes
+            this, reminderId, title, detail, deadlineLabel, snoozeMinutes, category
         )
         try {
             if (Build.VERSION.SDK_INT >= 29) {
@@ -127,7 +130,7 @@ class AlarmService : Service() {
                     e.javaClass.simpleName + ": " + e.message
             )
             NotificationHelper.showAlarmNotification(
-                this, reminderId, title, detail, deadlineLabel, snoozeMinutes
+                this, reminderId, title, detail, deadlineLabel, snoozeMinutes, category
             )
             stopSelf()
             return START_NOT_STICKY
@@ -200,6 +203,7 @@ class AlarmService : Service() {
                         putExtra(AlarmScheduler.EXTRA_DETAIL, detail)
                         putExtra(AlarmScheduler.EXTRA_DEADLINE_LABEL, deadlineLabel)
                         putExtra(AlarmScheduler.EXTRA_SNOOZE_MINUTES, snoozeMinutes)
+                        putExtra(AlarmScheduler.EXTRA_CATEGORY, category)
                     }
                 )
             } catch (e: Exception) {

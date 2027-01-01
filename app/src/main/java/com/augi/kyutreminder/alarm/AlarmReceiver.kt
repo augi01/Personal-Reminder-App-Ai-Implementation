@@ -28,13 +28,14 @@ class AlarmReceiver : BroadcastReceiver() {
         val deadlineLabel = intent.getStringExtra(AlarmScheduler.EXTRA_DEADLINE_LABEL)
             ?: "Due now"
         val snoozeMinutes = intent.getIntExtra(AlarmScheduler.EXTRA_SNOOZE_MINUTES, 60)
+        val category = intent.getStringExtra(AlarmScheduler.EXTRA_CATEGORY) ?: "Personal"
 
         when (intent.action) {
             ACTION_FIRE -> {
                 if (kind == AlarmScheduler.KIND_HEADS_UP) {
                     // Early warning only. No ringing, no takeover.
                     NotificationHelper.showHeadsUpNotification(
-                        context, reminderId, title, detail
+                        context, reminderId, title, detail, category
                     )
                 } else {
                     // Full alarm goes through AlarmService. The
@@ -43,14 +44,14 @@ class AlarmReceiver : BroadcastReceiver() {
                     // and in use. A plain full screen intent gets
                     // demoted to a banner in that case.
                     val serviceStarted = AlarmService.start(
-                        context, reminderId, title, detail, deadlineLabel, snoozeMinutes
+                        context, reminderId, title, detail, deadlineLabel, snoozeMinutes, category
                     )
                     if (!serviceStarted) {
                         // Fallback if the phone refused the service:
                         // loud notification with full screen intent,
                         // plus a direct try to open the alarm screen.
                         NotificationHelper.showAlarmNotification(
-                            context, reminderId, title, detail, deadlineLabel, snoozeMinutes
+                            context, reminderId, title, detail, deadlineLabel, snoozeMinutes, category
                         )
                         try {
                             context.startActivity(
@@ -63,6 +64,7 @@ class AlarmReceiver : BroadcastReceiver() {
                                     putExtra(AlarmScheduler.EXTRA_DETAIL, detail)
                                     putExtra(AlarmScheduler.EXTRA_DEADLINE_LABEL, deadlineLabel)
                                     putExtra(AlarmScheduler.EXTRA_SNOOZE_MINUTES, snoozeMinutes)
+                                    putExtra(AlarmScheduler.EXTRA_CATEGORY, category)
                                 }
                             )
                         } catch (e: Exception) {
@@ -82,7 +84,8 @@ class AlarmReceiver : BroadcastReceiver() {
                     title = title,
                     detail = detail,
                     deadlineLabel = deadlineLabel,
-                    snoozeMinutes = snoozeMinutes
+                    snoozeMinutes = snoozeMinutes,
+                    category = category
                 )
             }
             ACTION_DONE -> {
