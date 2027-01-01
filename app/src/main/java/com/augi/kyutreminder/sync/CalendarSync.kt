@@ -112,8 +112,9 @@ object CalendarSync {
         val seenIds = HashSet<String>()
 
         for (event in events) {
-            seenIds.add(event.sourceEventId)
-            val existing = dao.bySourceEventId(event.sourceEventId)
+            val sourceId = event.sourceEventId ?: continue
+            seenIds.add(sourceId)
+            val existing = dao.bySourceEventId(sourceId)
             if (existing == null) {
                 // New event from kyut. Save it and arm alarms.
                 val id = dao.insert(event)
