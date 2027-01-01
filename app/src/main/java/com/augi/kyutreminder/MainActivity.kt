@@ -24,6 +24,8 @@ import androidx.compose.ui.unit.dp
 import com.augi.kyutreminder.alarm.AlarmScheduler
 import com.augi.kyutreminder.data.Reminder
 import com.augi.kyutreminder.data.ReminderRepository
+import com.augi.kyutreminder.sync.CalendarSync
+import com.augi.kyutreminder.sync.CalendarSyncWorker
 import com.augi.kyutreminder.ui.add.AddScreen
 import com.augi.kyutreminder.ui.alarm.AlarmScreen
 import com.augi.kyutreminder.ui.calendar.CalendarScreen
@@ -35,6 +37,7 @@ import com.augi.kyutreminder.ui.home.HomeScreen
 import com.augi.kyutreminder.ui.settings.SettingsScreen
 import com.augi.kyutreminder.ui.tasks.TasksScreen
 import com.augi.kyutreminder.ui.theme.KyutReminderTheme
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -44,6 +47,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Hourly background calendar sync, plus one sync now.
+        // Both quietly do nothing until calendar permission
+        // is allowed in Settings.
+        CalendarSyncWorker.schedule(this)
+        syncCalendarNow()
         // Alarm Review button opens the app straight to Tasks.
         val startScreen = if (
             intent.getStringExtra(AlarmScheduler.EXTRA_OPEN_SCREEN) == AlarmScheduler.OPEN_TASKS
@@ -55,6 +63,23 @@ class MainActivity : ComponentActivity() {
         setContent {
             KyutReminderTheme {
                 KyutApp(startScreen = startScreen)
+            }
+        }
+    }
+
+    // Coming back to the app is a good sync moment, like
+    // after kyut added a task while I was on Wi-Fi.
+    override fun onResume() {
+        super.onResume()
+        syncCalendarNow()
+    }
+
+    private fun syncCalendarNow() {
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                CalendarSync.sync(this@MainActivity)
+            } catch (e: Exception) {
+                // Sync problems must never crash the app.
             }
         }
     }

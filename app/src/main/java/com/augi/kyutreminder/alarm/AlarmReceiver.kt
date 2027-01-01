@@ -43,6 +43,27 @@ class AlarmReceiver : BroadcastReceiver() {
                     NotificationHelper.showAlarmNotification(
                         context, reminderId, title, detail, deadlineLabel, snoozeMinutes
                     )
+                    // Backup plan: also try to open the alarm screen
+                    // directly. Some phones demote the full screen
+                    // intent to a status bar note, this gives the
+                    // pop-up a second chance. If Android blocks the
+                    // background start, the notification still works.
+                    try {
+                        context.startActivity(
+                            Intent(context, AlarmActivity::class.java).apply {
+                                flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                                    Intent.FLAG_ACTIVITY_CLEAR_TOP
+                                putExtra(AlarmScheduler.EXTRA_REMINDER_ID, reminderId)
+                                putExtra(AlarmScheduler.EXTRA_TITLE, title)
+                                putExtra(AlarmScheduler.EXTRA_DETAIL, detail)
+                                putExtra(AlarmScheduler.EXTRA_DEADLINE_LABEL, deadlineLabel)
+                                putExtra(AlarmScheduler.EXTRA_SNOOZE_MINUTES, snoozeMinutes)
+                            }
+                        )
+                    } catch (e: Exception) {
+                        // Blocked by the phone. The loud notification
+                        // above is still there to tap.
+                    }
                 }
             }
             ACTION_SNOOZE -> {

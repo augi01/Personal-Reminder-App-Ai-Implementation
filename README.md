@@ -35,7 +35,8 @@ I still review and submit my own school work. The app does not submit anything f
 - Material 3
 - Room local database
 - Android Studio
-- Google Calendar sync for version 1
+- Google Calendar sync through the phone calendar provider, no API key needed
+- WorkManager for hourly background sync
 
 I chose native Android instead of a web wrapped app because alarms, lock screen behavior, exact timing, and offline reliability are important for this project.
 
@@ -56,6 +57,7 @@ app/src/main/java/com/augi/kyutreminder/
   MainActivity.kt
   data/
   alarm/
+  sync/
   ui/
     home/
     calendar/
@@ -71,7 +73,7 @@ The files are split by screen and by concern. This keeps the project easier to r
 
 ## Current status
 
-Checkpoint 3 is local reminders working end to end.
+Checkpoint 4 is Google Calendar sync, so tasks from my assistant can reach the app.
 
 Done so far:
 
@@ -85,6 +87,9 @@ Done so far:
 - Add, mark done, remove, and undo reminders, with alarms armed and cancelled correctly
 - Early warnings 1 day and 1 hour before a deadline
 - Alarms restored after the phone restarts
+- Sync from a Google calendar named Kyut Reminders, read through the phone calendar provider
+- Imported tasks arm offline alarms, done tasks do not come back, deleted events are removed
+- Sync on app open, on resume, every hour in the background, and with a Sync now button
 
 Next checkpoints:
 

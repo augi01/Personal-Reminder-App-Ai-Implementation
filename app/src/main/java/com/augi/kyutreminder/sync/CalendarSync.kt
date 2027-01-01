@@ -1,0 +1,284 @@
+package com.augi.kyutreminder.sync
+
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.provider.CalendarContract
+import androidx.core.content.ContextCompat
+import com.augi.kyutreminder.alarm.AlarmScheduler
+import com.augi.kyutreminder.data.KyutDatabase
+import com.augi.kyutreminder.data.Reminder
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.util.Calendar
+import java.util.TimeZone
+
+// Sync from the Kyut Reminders Google calendar, without
+// any Google sign in inside the app.
+//
+// How it works: kyut writes tasks as events in a Google
+// calendar named "Kyut Reminders" on my personal account.
+// My phone already syncs that account, so the events land
+// in the phone calendar storage. This code just reads them
+// from there with READ_CALENDAR permission, saves them in
+// the local database, and arms the offline alarms.
+//
+// Event description can carry simple lines like:
+// category: School
+// style: full
+// detail: Review the draft in the side chat.
+object CalendarSync {
+
+    const val CALENDAR_NAME = "Kyut Reminders"
+
+    private const val PREFS = "kyut_sync"
+    private const val KEY_LAST_SYNC = "last_sync_millis"
+    private const val KEY_CALENDAR_NAME = "calendar_name"
+    private const val WINDOW_DAYS = 60L
+    private const val DAY_MILLIS = 24 * 60 * 60 * 1000L
+
+    // What one sync run did, for the Settings screen text.
+    data class SyncResult(
+        val permissionGranted: Boolean,
+        val calendarFound: Boolean,
+        val calendarName: String?,
+        val imported: Int,
+        val updated: Int,
+        val removed: Int
+    )
+
+    fun hasPermission(context: Context): Boolean {
+        return ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.READ_CALENDAR
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+
+    fun lastSyncMillis(context: Context): Long {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getLong(KEY_LAST_SYNC, 0L)
+    }
+
+    fun lastCalendarName(context: Context): String? {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_CALENDAR_NAME, null)
+    }
+
+    // Finds the Kyut Reminders calendar on this phone.
+    // Returns its id and display name, or null if the phone
+    // has not synced it yet.
+    fun findCalendar(context: Context): Pair<Long, String>? {
+        if (!hasPermission(context)) return null
+        val projection = arrayOf(
+            CalendarContract.Calendars._ID,
+            CalendarContract.Calendars.CALENDAR_DISPLAY_NAME
+        )
+        // Any account is fine, the name is what matters.
+        val selection = CalendarContract.Calendars.CALENDAR_DISPLAY_NAME + " = ?"
+        context.contentResolver.query(
+            CalendarContract.Calendars.CONTENT_URI,
+            projection,
+            selection,
+            arrayOf(CALENDAR_NAME),
+            null
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                return cursor.getLong(0) to (cursor.getString(1) ?: CALENDAR_NAME)
+            }
+        }
+        return null
+    }
+
+    // Main sync. Safe to call often, it only changes rows
+    // when the calendar events actually changed.
+    suspend fun sync(context: Context): SyncResult = withContext(Dispatchers.IO) {
+        val appContext = context.applicationContext
+        if (!hasPermission(appContext)) {
+            return@withContext SyncResult(false, false, null, 0, 0, 0)
+        }
+
+        val calendar = findCalendar(appContext)
+        if (calendar == null) {
+            saveSyncState(appContext, null)
+            return@withContext SyncResult(true, false, null, 0, 0, 0)
+        }
+        val (calendarId, calendarName) = calendar
+
+        val events = readEvents(appContext, calendarId)
+        val dao = KyutDatabase.get(appContext).reminderDao()
+        var imported = 0
+        var updated = 0
+        var removed = 0
+        val seenIds = HashSet<String>()
+
+        for (event in events) {
+            seenIds.add(event.sourceEventId)
+            val existing = dao.bySourceEventId(event.sourceEventId)
+            if (existing == null) {
+                // New event from kyut. Save it and arm alarms.
+                val id = dao.insert(event)
+                AlarmScheduler.scheduleReminder(appContext, event.copy(id = id))
+                imported++
+            } else if (existing.done) {
+                // Already done on the phone. Do not bring it back,
+                // even if the calendar event is still there.
+                continue
+            } else if (changed(existing, event)) {
+                // kyut edited the event. Update and re-arm.
+                val merged = existing.copy(
+                    title = event.title,
+                    detail = event.detail,
+                    dueAtMillis = event.dueAtMillis,
+                    category = event.category,
+                    alarmStyle = event.alarmStyle
+                )
+                dao.update(merged)
+                AlarmScheduler.cancelReminder(appContext, merged.id)
+                AlarmScheduler.scheduleReminder(appContext, merged)
+                updated++
+            }
+            // Same as before: leave it alone, alarms stay armed.
+        }
+
+        // Events kyut deleted from the calendar should also
+        // disappear here. Only future synced rows are checked,
+        // past ones stay as history. Manual reminders have no
+        // sourceEventId, so they are never touched.
+        val now = System.currentTimeMillis()
+        for (row in dao.imported()) {
+            val sourceId = row.sourceEventId ?: continue
+            if (row.dueAtMillis > now && sourceId !in seenIds) {
+                AlarmScheduler.cancelReminder(appContext, row.id)
+                dao.delete(row)
+                removed++
+            }
+        }
+
+        saveSyncState(appContext, calendarName)
+        SyncResult(true, true, calendarName, imported, updated, removed)
+    }
+
+    private fun changed(old: Reminder, new: Reminder): Boolean {
+        return old.title != new.title ||
+            old.detail != new.detail ||
+            old.dueAtMillis != new.dueAtMillis ||
+            old.category != new.category ||
+            old.alarmStyle != new.alarmStyle
+    }
+
+    private fun saveSyncState(context: Context, calendarName: String?) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putLong(KEY_LAST_SYNC, System.currentTimeMillis())
+            .putString(KEY_CALENDAR_NAME, calendarName)
+            .apply()
+    }
+
+    // Reads events for the next 60 days from the calendar.
+    // Instances expands repeating events into single dates,
+    // which is what alarms need.
+    private fun readEvents(context: Context, calendarId: Long): List<Reminder> {
+        val now = System.currentTimeMillis()
+        val uri = CalendarContract.Instances.CONTENT_URI.buildUpon()
+            .appendPath(now.toString())
+            .appendPath((now + WINDOW_DAYS * DAY_MILLIS).toString())
+            .build()
+        val projection = arrayOf(
+            CalendarContract.Instances.EVENT_ID,
+            CalendarContract.Instances.TITLE,
+            CalendarContract.Instances.DESCRIPTION,
+            CalendarContract.Instances.BEGIN,
+            CalendarContract.Instances.ALL_DAY
+        )
+        val selection = CalendarContract.Instances.CALENDAR_ID + " = ?"
+        val result = ArrayList<Reminder>()
+
+        context.contentResolver.query(
+            uri,
+            projection,
+            selection,
+            arrayOf(calendarId.toString()),
+            CalendarContract.Instances.BEGIN + " ASC"
+        )?.use { cursor ->
+            while (cursor.moveToNext()) {
+                val eventId = cursor.getLong(0)
+                val title = cursor.getString(1)?.trim().orEmpty()
+                if (title.isEmpty()) continue
+                val description = cursor.getString(2).orEmpty()
+                var begin = cursor.getLong(3)
+                val allDay = cursor.getInt(4) == 1
+                if (allDay) begin = allDayToLocalNineAm(begin)
+
+                val parsed = parseDescription(description)
+                result.add(
+                    Reminder(
+                        title = title,
+                        detail = parsed.detail,
+                        dueAtMillis = begin,
+                        category = parsed.category,
+                        alarmStyle = parsed.style,
+                        sourceEventId = eventId.toString() + "_" + begin.toString()
+                    )
+                )
+            }
+        }
+        return result
+    }
+
+    // All day events are stored at midnight UTC. Alarm at
+    // 9 AM local on that date makes more sense for me.
+    private fun allDayToLocalNineAm(beginUtcMillis: Long): Long {
+        val utc = Calendar.getInstance(TimeZone.getTimeZone("UTC"))
+        utc.timeInMillis = beginUtcMillis
+        val local = Calendar.getInstance()
+        local.set(
+            utc.get(Calendar.YEAR),
+            utc.get(Calendar.MONTH),
+            utc.get(Calendar.DAY_OF_MONTH),
+            9, 0, 0
+        )
+        local.set(Calendar.MILLISECOND, 0)
+        return local.timeInMillis
+    }
+
+    private data class Parsed(val category: String, val style: String, val detail: String)
+
+    // Reads the simple key lines from the event description.
+    // Anything else in the description becomes the detail.
+    private fun parseDescription(description: String): Parsed {
+        var category = "Personal"
+        var style = AlarmScheduler.STYLE_FULL
+        var detail: String? = null
+        val extraLines = ArrayList<String>()
+
+        for (rawLine in description.lines()) {
+            val line = rawLine.trim()
+            if (line.isEmpty()) continue
+            val lower = line.lowercase()
+            when {
+                lower.startsWith("category:") -> {
+                    val value = line.substringAfter(":").trim()
+                    if (value.isNotEmpty()) {
+                        category = value.replaceFirstChar { it.uppercase() }
+                    }
+                }
+                lower.startsWith("style:") -> {
+                    val value = line.substringAfter(":").trim().lowercase()
+                    style = if (value == "normal") {
+                        AlarmScheduler.STYLE_NORMAL
+                    } else {
+                        AlarmScheduler.STYLE_FULL
+                    }
+                }
+                lower.startsWith("detail:") -> {
+                    detail = line.substringAfter(":").trim()
+                }
+                else -> extraLines.add(line)
+            }
+        }
+
+        val finalDetail = detail?.takeIf { it.isNotEmpty() }
+            ?: extraLines.joinToString(" ").ifEmpty { "Sir, action needed." }
+        return Parsed(category, style, finalDetail)
+    }
+}

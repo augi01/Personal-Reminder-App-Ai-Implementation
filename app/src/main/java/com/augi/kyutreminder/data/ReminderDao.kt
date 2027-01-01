@@ -24,6 +24,14 @@ interface ReminderDao {
     @Query("SELECT * FROM reminders WHERE id = :id")
     suspend fun byId(id: Long): Reminder?
 
+    // Synced reminder for one calendar event, if it exists.
+    @Query("SELECT * FROM reminders WHERE sourceEventId = :sourceEventId LIMIT 1")
+    suspend fun bySourceEventId(sourceEventId: String): Reminder?
+
+    // All reminders that came from calendar sync.
+    @Query("SELECT * FROM reminders WHERE sourceEventId IS NOT NULL")
+    suspend fun imported(): List<Reminder>
+
     @Query("SELECT COUNT(*) FROM reminders")
     suspend fun count(): Int
 

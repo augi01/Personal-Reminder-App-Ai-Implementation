@@ -17,5 +17,10 @@ data class Reminder(
     val done: Boolean = false,
     val createdAtMillis: Long = System.currentTimeMillis(),
     // True for the starter reminders added on first run.
-    val seeded: Boolean = false
+    val seeded: Boolean = false,
+    // Calendar event this came from, when synced from the
+    // Kyut Reminders Google calendar. Null for manual ones.
+    // Format is eventId_beginMillis so repeating events
+    // each get their own reminder.
+    val sourceEventId: String? = null
 )

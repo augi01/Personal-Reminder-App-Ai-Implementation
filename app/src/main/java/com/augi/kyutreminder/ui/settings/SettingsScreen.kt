@@ -41,6 +41,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,6 +57,14 @@ import com.augi.kyutreminder.alarm.AlarmPrefs
 import com.augi.kyutreminder.alarm.AlarmScheduler
 import com.augi.kyutreminder.alarm.AlarmSoundPlayer
 import com.augi.kyutreminder.alarm.NotificationHelper
+import com.augi.kyutreminder.sync.CalendarSync
+import com.augi.kyutreminder.sync.CalendarSyncWorker
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import com.augi.kyutreminder.ui.components.BottomSpacer
 import com.augi.kyutreminder.ui.components.MutedText
 import com.augi.kyutreminder.ui.components.ScreenHeader
@@ -81,6 +90,9 @@ fun SettingsScreen(showToast: (String) -> Unit) {
     // Bumped after returning from a system settings page,
     // so the permission status lines re-check themselves.
     var permissionRefresh by remember { mutableIntStateOf(0) }
+    var syncRefresh by remember { mutableIntStateOf(0) }
+    var syncing by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     var routine by remember { mutableStateOf(true) }
     var essays by remember { mutableStateOf(true) }
     var companyMail by remember { mutableStateOf(true) }
@@ -123,6 +135,51 @@ fun SettingsScreen(showToast: (String) -> Unit) {
             startTestAlarm(context, showToast) { intent -> settingsPage.launch(intent) }
         } else {
             showToast("Notifications are off, sir. The alarm needs them.")
+        }
+    }
+
+    // Runs one calendar sync and reports what happened.
+    fun runSync() {
+        if (syncing) return
+        syncing = true
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                try {
+                    CalendarSync.sync(context)
+                } catch (e: Exception) {
+                    null
+                }
+            }
+            syncing = false
+            syncRefresh++
+            when {
+                result == null -> showToast("Sync failed, sir. Try again on Wi-Fi.")
+                !result.calendarFound -> showToast(
+                    "Kyut Reminders calendar not found yet, sir. " +
+                        "Check Google account sync on this phone."
+                )
+                result.imported + result.updated + result.removed == 0 ->
+                    showToast("Synced, sir. No new tasks from kyut.")
+                else -> showToast(
+                    "Synced, sir. " + result.imported + " new, " +
+                        result.updated + " updated, " + result.removed + " removed."
+                )
+            }
+        }
+    }
+
+    // Calendar permission. Asked here in Settings only,
+    // so first launch stays calm. Denied is fine, the app
+    // still works with manual reminders.
+    val calendarPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        permissionRefresh++
+        if (granted) {
+            CalendarSyncWorker.schedule(context)
+            runSync()
+        } else {
+            showToast("Calendar permission off, sir. Tasks from kyut cannot sync yet.")
         }
     }
 
@@ -262,6 +319,94 @@ fun SettingsScreen(showToast: (String) -> Unit) {
                 ) {
                     if (Build.VERSION.SDK_INT >= 31) {
                         settingsPage.launch(exactAlarmSettingsIntent(context))
+                    }
+                }
+
+                // Phone brand settings can still block the pop-up
+                // even when every permission above is allowed.
+                Text(
+                    text = "If the alarm still does not pop up by itself, set this app " +
+                        "battery to Unrestricted and allow pop-up windows and " +
+                        "autostart in your phone settings.",
+                    color = Ink.copy(alpha = 0.62f),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp)
+                )
+
+                SectionTitle("Google Calendar sync")
+                val calendarAllowed = remember(permissionRefresh, syncRefresh) {
+                    CalendarSync.hasPermission(context)
+                }
+                PermissionStatusRow(
+                    label = "Calendar permission",
+                    allowed = calendarAllowed,
+                    allowedText = "allowed",
+                    blockedText = "not allowed, tap to allow"
+                ) {
+                    calendarPermission.launch(Manifest.permission.READ_CALENDAR)
+                }
+                // Which calendar was found, and when sync last ran.
+                val foundName = remember(permissionRefresh, syncRefresh) {
+                    if (calendarAllowed) {
+                        CalendarSync.findCalendar(context)?.second
+                            ?: CalendarSync.lastCalendarName(context)
+                    } else {
+                        null
+                    }
+                }
+                val lastSync = remember(syncRefresh) {
+                    CalendarSync.lastSyncMillis(context)
+                }
+                Text(
+                    text = when {
+                        !calendarAllowed ->
+                            "Allow calendar permission so tasks kyut writes " +
+                                "in Google Calendar can reach this app."
+                        foundName != null ->
+                            "Calendar found: " + foundName +
+                                ". Tasks from kyut import here and arm offline alarms."
+                        else ->
+                            "Kyut Reminders calendar not found yet. Check that your " +
+                                "personal Google account calendar sync is on and the " +
+                                "calendar is visible in the Google Calendar app."
+                    },
+                    color = Ink.copy(alpha = 0.62f),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 4.dp)
+                )
+                Text(
+                    text = if (lastSync > 0L) {
+                        "Last synced " + SimpleDateFormat(
+                            "MMM d, h:mm a", Locale.getDefault()
+                        ).format(Date(lastSync)) + ". Syncs on open and every hour."
+                    } else {
+                        "Not synced yet. Syncs on open and every hour."
+                    },
+                    color = Ink.copy(alpha = 0.62f),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 4.dp)
+                )
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 22.dp),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(
+                        enabled = !syncing,
+                        onClick = {
+                            if (calendarAllowed) {
+                                runSync()
+                            } else {
+                                calendarPermission.launch(Manifest.permission.READ_CALENDAR)
+                            }
+                        }
+                    ) {
+                        Text(
+                            if (syncing) "Syncing" else "Sync now",
+                            color = CoralPink,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
 

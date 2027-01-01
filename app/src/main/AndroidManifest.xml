@@ -9,6 +9,10 @@
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <!-- Vibration while the alarm rings. -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Read the Kyut Reminders calendar synced from Google.
+         This is how tasks from kyut reach the phone, no
+         Google sign in or API key needed inside the app. -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
     <!-- Restore the next alarm after the phone restarts. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
