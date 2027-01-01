@@ -48,7 +48,7 @@ fun AlarmScreen(
     detail: String = "I prepared the draft in its side chat. Please review it today so tomorrow is only for submitting.",
     deadlineLabel: String = "Tomorrow\n11:59 PM",
     estimateLabel: String = "About\n2 hours",
-    soundLabel: String = "Jarvis voice ringing. Volume rising.",
+    soundLabel: String = "Alarm ringing. Volume rising.",
     snoozeLabel: String = "Snooze 1 hour",
     onReview: (() -> Unit)? = null,
     onSnooze: (() -> Unit)? = null
@@ -131,7 +131,7 @@ fun AlarmScreen(
             Spacer(Modifier.height(12.dp))
             OutlinedButton(
                 onClick = {
-                    message = "Snoozed, sir. Jarvis will return."
+                    message = "Snoozed, sir. I will return."
                     onSnooze?.invoke()
                 },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp),

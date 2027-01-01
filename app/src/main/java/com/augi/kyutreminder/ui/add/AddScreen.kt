@@ -51,7 +51,7 @@ fun AddScreen(onSave: () -> Unit) {
                 ChipField("WHEN", listOf("Tomorrow", "This weekend", "Pick date"), "Tomorrow")
                 ChipField("TIME", listOf("7:00 AM", "9:00 AM", "7:00 PM"), "9:00 AM")
                 ChipField("CATEGORY", listOf("School", "Personal", "Government", "Company"), "School")
-                ChipField("ALARM STYLE", listOf("Normal", "Full-screen + Jarvis voice"), "Full-screen + Jarvis voice")
+                ChipField("ALARM STYLE", listOf("Normal", "Full-screen alarm"), "Full-screen alarm")
                 Button(
                     onClick = onSave,
                     modifier = Modifier

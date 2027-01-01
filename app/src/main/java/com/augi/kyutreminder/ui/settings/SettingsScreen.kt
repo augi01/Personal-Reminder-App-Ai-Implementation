@@ -120,18 +120,6 @@ fun SettingsScreen(showToast: (String) -> Unit) {
             item {
                 SectionTitle("Alarm sound")
                 SoundRow(
-                    title = "Jarvis voice",
-                    detail = "Sir, action needed. British butler AI.",
-                    icon = Icons.Outlined.VolumeUp,
-                    color = Ink,
-                    selected = selectedSound == AlarmPrefs.SOUND_JARVIS
-                ) {
-                    selectedSound = AlarmPrefs.SOUND_JARVIS
-                    AlarmPrefs.setSound(context, AlarmPrefs.SOUND_JARVIS)
-                    showToast("Previewing Jarvis voice.")
-                    AlarmSoundPlayer.preview(context, AlarmPrefs.SOUND_JARVIS)
-                }
-                SoundRow(
                     title = "Classic bell",
                     detail = "Real alarm clock ringing.",
                     icon = Icons.Outlined.Notifications,

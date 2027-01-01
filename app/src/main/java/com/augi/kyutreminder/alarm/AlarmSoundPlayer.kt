@@ -136,18 +136,7 @@ object AlarmSoundPlayer {
                     ?: systemAlarmUri()
             }
             AlarmPrefs.SOUND_BELL -> systemAlarmUri()
-            else -> {
-                // Jarvis voice file inside the app, if it was added.
-                // Looked up by name so the app still builds without it.
-                val resId = context.resources.getIdentifier(
-                    "jarvis_alarm", "raw", context.packageName
-                )
-                if (resId != 0) {
-                    Uri.parse("android.resource://" + context.packageName + "/" + resId)
-                } else {
-                    systemAlarmUri()
-                }
-            }
+            else -> systemAlarmUri()
         }
     }
 

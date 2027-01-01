@@ -7,7 +7,6 @@ import android.content.Context
 object AlarmPrefs {
 
     // Sound choices. The string is what gets saved.
-    const val SOUND_JARVIS = "jarvis"
     const val SOUND_BELL = "bell"
     const val SOUND_CHIME = "chime"
     const val SOUND_CUSTOM = "custom"
@@ -25,7 +24,7 @@ object AlarmPrefs {
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
     fun sound(context: Context): String =
-        prefs(context).getString(KEY_SOUND, SOUND_JARVIS) ?: SOUND_JARVIS
+        prefs(context).getString(KEY_SOUND, SOUND_BELL) ?: SOUND_BELL
 
     fun setSound(context: Context, sound: String) {
         prefs(context).edit().putString(KEY_SOUND, sound).apply()

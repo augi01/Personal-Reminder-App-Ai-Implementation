@@ -22,7 +22,7 @@ I still review and submit my own school work. The app does not submit anything f
 - Tasks screen for checking finished work and stopping alarms
 - Settings screen for alarm sound and autopilot rules
 - Full screen alarm screen for urgent deadlines
-- Jarvis style voice alarm option
+- Alarm sounds: classic bell, gentle chime, or a custom file
 - Custom alarm sound from my own files, copied into the app storage
 - Toast messages that drop from the top of the screen
 - Icon only bottom navigation with Add in the center
@@ -35,7 +35,6 @@ I still review and submit my own school work. The app does not submit anything f
 - Material 3
 - Android Studio
 - Google Calendar sync for version 1
-- ElevenLabs for the Jarvis style voice and alarm sounds
 
 I chose native Android instead of a web wrapped app because alarms, lock screen behavior, exact timing, and offline reliability are important for this project.
 
