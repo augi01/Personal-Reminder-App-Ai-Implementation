@@ -3,12 +3,20 @@ package com.augi.kyutreminder.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -16,12 +24,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -39,17 +50,20 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.augi.kyutreminder.ui.theme.CoralPink
 import com.augi.kyutreminder.ui.theme.FaintInk
+import com.augi.kyutreminder.ui.theme.MutedInk
 import com.augi.kyutreminder.ui.theme.Ink
 import com.augi.kyutreminder.ui.theme.Lavender
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
 
-// In-app glass date and time pickers. They replace the old
-// system dialogs so picking a date feels like the rest of
-// the app, same glass card, coral accent, roomy targets.
+// In-app date and time pickers. They replace the old system
+// dialogs so picking feels like the rest of the app, coral
+// accent and roomy targets. The sheet itself is nearly
+// opaque with a dim scrim behind it, because translucent
+// glass over busy content was hard to read.
 
-// Shared glass sheet shell for both pickers.
+// Shared solid sheet shell for both pickers.
 @Composable
 private fun PickerSheet(
     title: String,
@@ -62,56 +76,78 @@ private fun PickerSheet(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Column(
+        // Dim scrim over the whole screen. Tapping it closes
+        // the picker, tapping the sheet itself does not.
+        Box(
             Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 22.dp)
-                .glassCard(28.dp)
-                .padding(22.dp)
+                .fillMaxSize()
+                .background(Ink.copy(alpha = 0.45f))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) { onDismiss() },
+            contentAlignment = Alignment.Center
         ) {
-            Text(
-                title,
-                color = FaintInk,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                preview,
-                color = Ink,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(Modifier.height(18.dp))
-            content()
-            Spacer(Modifier.height(20.dp))
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 22.dp, vertical = 24.dp)
+                    .solidSheet(28.dp)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { }
+                    .verticalScroll(rememberScrollState())
+                    .padding(22.dp)
             ) {
-                // Cancel stays quiet, confirm is the one coral action.
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(Color.White.copy(alpha = 0.55f))
-                        .border(1.dp, Color.White.copy(alpha = 0.8f), RoundedCornerShape(18.dp))
-                        .clickable { onDismiss() }
-                        .padding(vertical = 15.dp),
-                    contentAlignment = Alignment.Center
+                Text(
+                    title,
+                    color = MutedInk,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    preview,
+                    color = Ink,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.height(18.dp))
+                content()
+                Spacer(Modifier.height(20.dp))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text("Cancel", color = Ink, fontWeight = FontWeight.Bold)
-                }
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(CoralPink)
-                        .clickable { onConfirm() }
-                        .padding(vertical = 15.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("Use this", color = Color.White, fontWeight = FontWeight.Bold)
+                    // Cancel stays quiet, confirm is the one coral action.
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(Color.White)
+                            .border(
+                                1.dp,
+                                Lavender.copy(alpha = 0.35f),
+                                RoundedCornerShape(18.dp)
+                            )
+                            .clickable { onDismiss() }
+                            .padding(vertical = 15.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("Cancel", color = Ink, fontWeight = FontWeight.Bold)
+                    }
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(CoralPink)
+                            .clickable { onConfirm() }
+                            .padding(vertical = 15.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("Use this", color = Color.White, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         }
@@ -179,7 +215,7 @@ fun KyutDatePicker(
             listOf("Su", "Mo", "Tu", "We", "Th", "Fr", "Sa").forEach { day ->
                 Text(
                     day,
-                    color = FaintInk,
+                    color = MutedInk,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
@@ -266,8 +302,8 @@ private fun MonthChevron(left: Boolean, onClick: () -> Unit) {
         Modifier
             .size(44.dp)
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.55f))
-            .border(1.dp, Color.White.copy(alpha = 0.8f), CircleShape)
+            .background(Color.White)
+            .border(1.dp, Lavender.copy(alpha = 0.35f), CircleShape)
             .clickable { onClick() },
         contentAlignment = Alignment.Center
     ) {
@@ -293,8 +329,10 @@ private fun dayBefore(a: Calendar, b: Calendar): Boolean {
     return left.before(right)
 }
 
-// Time picker with hour and minute grids plus AM or PM.
-// Minutes step by five, which is all a reminder needs.
+// Time picker with AM or PM, an hour grid, and exact
+// minutes. Every minute 00 to 59 is pickable in a
+// scrollable grid, with minus and plus steppers for fine
+// adjustment, so a time like 2:43 is easy to set.
 @Composable
 fun KyutTimePicker(
     initialHour: Int,
@@ -311,14 +349,31 @@ fun KyutTimePicker(
             }
         )
     }
+    // Keep the exact starting minute, even when it is not
+    // a multiple of five.
     var minute by remember {
-        mutableIntStateOf((initialMinute / 5) * 5)
+        mutableIntStateOf(initialMinute.coerceIn(0, 59))
     }
     var isPm by remember { mutableStateOf(initialHour >= 12) }
 
     val preview = hour12.toString() + ":" +
         minute.toString().padStart(2, '0') +
         if (isPm) " PM" else " AM"
+
+    // Minute grid scrolls, starting at the row that holds
+    // the current minute so it is visible right away.
+    val minuteGridState = rememberLazyGridState(
+        initialFirstVisibleItemIndex = (minute / 6) * 6
+    )
+    // When the steppers move the minute off screen, scroll
+    // the grid to follow it.
+    LaunchedEffect(minute) {
+        val visible = minuteGridState.layoutInfo.visibleItemsInfo
+            .map { it.index }
+        if (visible.isNotEmpty() && minute !in visible) {
+            minuteGridState.animateScrollToItem((minute / 6) * 6)
+        }
+    }
 
     PickerSheet(
         title = "PICK A TIME",
@@ -338,7 +393,7 @@ fun KyutTimePicker(
             Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(18.dp))
-                .background(Color.White.copy(alpha = 0.45f))
+                .background(Lavender.copy(alpha = 0.12f))
                 .padding(5.dp),
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
@@ -383,21 +438,103 @@ fun KyutTimePicker(
         Spacer(Modifier.height(9.dp))
         PickerLabel("MINUTE")
         Spacer(Modifier.height(10.dp))
-        (0..55 step 5).chunked(4).forEach { row ->
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(9.dp)
+
+        // Fine steppers around the exact minute. They wrap
+        // around, 00 minus one becomes 59.
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            MinuteStepper(minus = true) {
+                minute = if (minute == 0) 59 else minute - 1
+            }
+            Box(
+                Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(CoralPink.copy(alpha = 0.12f))
+                    .padding(vertical = 12.dp),
+                contentAlignment = Alignment.Center
             ) {
-                row.forEach { value ->
-                    NumberCell(
-                        text = value.toString().padStart(2, '0'),
-                        selected = minute == value,
-                        modifier = Modifier.weight(1f)
-                    ) { minute = value }
+                Text(
+                    ":" + minute.toString().padStart(2, '0'),
+                    color = Ink,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 20.sp
+                )
+            }
+            MinuteStepper(minus = false) {
+                minute = if (minute == 59) 0 else minute + 1
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+
+        // Every minute, six per row, scroll for the rest.
+        // Fixed height so the sheet stays compact and the
+        // grid scrolls inside it.
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(6),
+            state = minuteGridState,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(196.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items((0..59).toList()) { value ->
+                val selected = minute == value
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(if (selected) CoralPink else Color.White)
+                        .border(
+                            1.dp,
+                            if (selected) {
+                                CoralPink
+                            } else {
+                                Lavender.copy(alpha = 0.35f)
+                            },
+                            RoundedCornerShape(14.dp)
+                        )
+                        .clickable { minute = value }
+                        .padding(vertical = 11.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        value.toString().padStart(2, '0'),
+                        color = if (selected) Color.White else Ink,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp
+                    )
                 }
             }
-            Spacer(Modifier.height(9.dp))
         }
+    }
+}
+
+// Round minus or plus button for exact minute steps.
+@Composable
+private fun MinuteStepper(minus: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(52.dp)
+            .clip(CircleShape)
+            .background(Color.White)
+            .border(1.dp, Lavender.copy(alpha = 0.35f), CircleShape)
+            .clickable { onClick() },
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            if (minus) Icons.Filled.Remove else Icons.Filled.Add,
+            contentDescription = if (minus) {
+                "One minute earlier"
+            } else {
+                "One minute later"
+            },
+            tint = CoralPink,
+            modifier = Modifier.size(26.dp)
+        )
     }
 }
 
@@ -405,7 +542,7 @@ fun KyutTimePicker(
 private fun PickerLabel(text: String) {
     Text(
         text,
-        color = FaintInk,
+        color = MutedInk,
         style = MaterialTheme.typography.labelSmall,
         fontWeight = FontWeight.Bold
     )
@@ -423,11 +560,11 @@ private fun NumberCell(
         modifier
             .clip(RoundedCornerShape(16.dp))
             .background(
-                if (selected) CoralPink else Color.White.copy(alpha = 0.55f)
+                if (selected) CoralPink else Color.White
             )
             .border(
                 1.dp,
-                if (selected) CoralPink else Color.White.copy(alpha = 0.8f),
+                if (selected) CoralPink else Lavender.copy(alpha = 0.35f),
                 RoundedCornerShape(16.dp)
             )
             .clickable { onClick() }

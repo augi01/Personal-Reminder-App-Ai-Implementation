@@ -103,3 +103,29 @@ fun Modifier.frostedNav(): Modifier {
         )
         .border(1.dp, Color.White.copy(alpha = 0.9f), shape)
 }
+
+// Picker sheet surface. Nearly opaque on purpose, because a
+// dialog floats over busy app content and translucent glass
+// made the date and time hard to read. Warm white with a
+// lavender tint, strong shadow, lit edge kept subtle.
+fun Modifier.solidSheet(corner: Dp = 28.dp): Modifier {
+    val shape = RoundedCornerShape(corner)
+    return this
+        .shadow(
+            elevation = 28.dp,
+            shape = shape,
+            ambientColor = Color(0xFF5A3C78).copy(alpha = 0.35f),
+            spotColor = Color(0xFF5A3C78).copy(alpha = 0.35f)
+        )
+        .clip(shape)
+        .background(
+            Brush.linearGradient(
+                listOf(
+                    Color(0xFFFEFBFD),
+                    Color(0xFFF8F4FF),
+                    Color(0xFFFFF7F3)
+                )
+            )
+        )
+        .border(1.dp, Color.White.copy(alpha = 0.9f), shape)
+}
