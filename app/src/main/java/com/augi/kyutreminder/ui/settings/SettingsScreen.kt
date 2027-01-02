@@ -69,6 +69,7 @@ import com.augi.kyutreminder.alarm.NotificationHelper
 import com.augi.kyutreminder.sync.CalendarSync
 import com.augi.kyutreminder.sync.CalendarSyncWorker
 import com.augi.kyutreminder.sync.GoogleAuth
+import com.augi.kyutreminder.sync.SyncWatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -114,6 +115,10 @@ fun SettingsScreen(showToast: (String) -> Unit) {
     // Only my personal account belongs here. School and
     // business accounts stay with kyut on the server side.
     var signedInEmail by remember { mutableStateOf(GoogleAuth.signedInEmail(context)) }
+    // Always on background sync toggle. Default on.
+    var backgroundSync by remember {
+        mutableStateOf(SyncWatcher.isEnabled(context))
+    }
 
     // Pick a sound from my files. The file gets copied into
     // the app storage, so deleting the original is fine.
@@ -531,6 +536,63 @@ fun SettingsScreen(showToast: (String) -> Unit) {
                             modifier = Modifier.padding(horizontal = 22.dp, vertical = 4.dp)
                         )
 
+                        SectionTitle("Background sync")
+                        ToggleRow(
+                            title = "Always on, sir",
+                            detail = "Kyut checks Google every few minutes " +
+                                "with the app closed, so new tasks import " +
+                                "and arm by themselves. Shows a quiet " +
+                                "watching note. Uses a little battery " +
+                                "and data.",
+                            checked = backgroundSync
+                        ) { enabled ->
+                            backgroundSync = enabled
+                            SyncWatcher.setEnabled(context, enabled)
+                            syncRefresh++
+                            showToast(
+                                if (enabled) {
+                                    "Background sync on, sir. Kyut is watching."
+                                } else {
+                                    "Background sync off, sir. Open the " +
+                                        "app to sync."
+                                }
+                            )
+                        }
+                        val lastBackground = remember(syncRefresh, moreOpen) {
+                            SyncWatcher.lastBackgroundSyncMillis(context)
+                        }
+                        val lastBackgroundResult =
+                            remember(syncRefresh, moreOpen) {
+                                SyncWatcher.lastBackgroundResult(context)
+                            }
+                        Text(
+                            text = if (lastBackground > 0L) {
+                                "Last background sync " + SimpleDateFormat(
+                                    "MMM d, h:mm a", Locale.getDefault()
+                                ).format(Date(lastBackground)) +
+                                    (lastBackgroundResult?.let { ": " + it }
+                                        ?: "") + "."
+                            } else {
+                                "No background sync yet, sir."
+                            },
+                            color = Ink.copy(alpha = 0.62f),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(
+                                horizontal = 22.dp, vertical = 4.dp
+                            )
+                        )
+                        Text(
+                            text = "On Xiaomi and Redmi, also set this " +
+                                "app battery to Unrestricted and allow " +
+                                "autostart in phone settings, or the " +
+                                "phone can still kill the watcher.",
+                            color = Ink.copy(alpha = 0.62f),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(
+                                horizontal = 22.dp, vertical = 4.dp
+                            )
+                        )
+
                         SectionTitle("Google account")
                         Text(
                             text = "Sign in with your personal Google account and " +
@@ -690,8 +752,10 @@ fun SettingsScreen(showToast: (String) -> Unit) {
                             )
                         }
                         Text(
-                            text = "Sync is automatic: on open, on resume, and " +
-                                "every 15 minutes in the background. Sync now " +
+                            text = "Sync is automatic: on open, on resume, " +
+                                "every few minutes in the background while " +
+                                "always on sync is enabled, and every 15 " +
+                                "minutes as backstop. Sync now " +
                                 "only forces it right away. Signed in, the app " +
                                 "asks Google directly. Signed out, it falls back " +
                                 "to the phone calendar below, which can lag " +

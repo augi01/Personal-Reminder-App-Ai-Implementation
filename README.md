@@ -37,7 +37,7 @@ I still review and submit my own school work. The app does not submit anything f
 - Room local database
 - Android Studio
 - Google sign in inside the app, reading the Kyut Reminders calendar straight from the Google Calendar API, with phone calendar provider sync as fallback
-- WorkManager for background sync every 15 minutes
+- Always on background sync: a quiet foreground service polling every 2 minutes, an exact alarm wake chain every 3 minutes, and WorkManager every 15 minutes as backstop
 
 I chose native Android instead of a web wrapped app because alarms, lock screen behavior, exact timing, and offline reliability are important for this project.
 
@@ -74,7 +74,7 @@ The files are split by screen and by concern. This keeps the project easier to r
 
 ## Current status
 
-Checkpoint 5 is Google sign in inside the app, so it reads the Kyut Reminders calendar straight from Google instead of waiting for the phone calendar sync.
+Checkpoint 5 is Google sign in inside the app, so it reads the Kyut Reminders calendar straight from Google instead of waiting for the phone calendar sync. Checkpoint 6 is always on background sync, so new tasks import and arm without opening the app.
 
 Done so far:
 
@@ -91,7 +91,7 @@ Done so far:
 - Sync from a Google calendar named Kyut Reminders, read through the phone calendar provider
 - Imported tasks arm offline alarms, done tasks do not come back, deleted events are removed
 - Removing a synced task deletes its calendar event too, and it does not sync back or duplicate
-- Sync is automatic on app open, on resume, when the calendar changes, and every 15 minutes in the background. Sync now only forces it right away
+- Sync is automatic on app open, on resume, when the calendar changes, every 2 minutes through the always on watcher service, every 3 minutes through an exact alarm wake chain, and every 15 minutes through WorkManager as backstop. Sync now only forces it right away
 - Calendar discovery scans every calendar on the phone and matches the Kyut Reminders name with fallbacks. If it is not found, Settings lists the calendars the phone sees with their sync flags, and warns when sync is off for the matched calendar
 - Alarm takes the whole screen even when the phone is unlocked, through a foreground service
 - Display over other apps workaround so Xiaomi and Redmi phones let the alarm screen open while the phone is in use, with a last alarm launch note in Settings
@@ -100,6 +100,8 @@ Done so far:
 - Google sign in with my personal account in Settings, under More settings. The app then syncs the Kyut Reminders calendar directly from the Google Calendar API. My school and business accounts stay with my assistant, which writes the important reminders into that calendar
 - Phone calendar provider sync kept as fallback when signed out. Both paths share one import, so done and removed tasks do not come back on either path
 - One time Google Cloud setup is documented in docs/google-signin-setup.md. No client ID or secret is stored in the app
+- Always on background sync toggle in Settings, under More settings, on by default. It shows a quiet watching notification and the last background sync time and result
+- Honest limit: Android and especially Xiaomi and Redmi battery saving can still kill background work. Battery set to Unrestricted and autostart allowed make it reliable. Force stopping the app stops everything until the app is opened again, and no internet means sync waits for the next connection
 
 Next checkpoints:
 

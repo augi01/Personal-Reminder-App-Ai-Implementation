@@ -31,6 +31,7 @@ import com.augi.kyutreminder.data.Reminder
 import com.augi.kyutreminder.data.ReminderRepository
 import com.augi.kyutreminder.sync.CalendarSync
 import com.augi.kyutreminder.sync.CalendarSyncWorker
+import com.augi.kyutreminder.sync.SyncWatcher
 import com.augi.kyutreminder.ui.add.AddScreen
 import com.augi.kyutreminder.ui.alarm.AlarmScreen
 import com.augi.kyutreminder.ui.calendar.CalendarScreen
@@ -68,6 +69,10 @@ class MainActivity : ComponentActivity() {
         // one sync now. Both quietly do nothing until
         // calendar permission is allowed in Settings.
         CalendarSyncWorker.schedule(this)
+        // Always on background sync. Starts the quiet
+        // watcher service and the exact alarm wake chain
+        // unless Augi turned it off in Settings.
+        SyncWatcher.start(this)
         syncCalendarNow()
         watchCalendarChanges()
         // Alarm Review button opens the app straight to Tasks.

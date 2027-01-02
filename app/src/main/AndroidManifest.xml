@@ -27,6 +27,14 @@
     <!-- Android 14 and up: media playback type service needs
          its own permission. The alarm sound is the playback. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <!-- Android 14 and up: special use type service needs
+         its own permission. The sync watcher uses it
+         because dataSync is capped at 6 hours a day on
+         Android 15, which breaks always on sync. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- Brief wake lock while a background sync runs, so
+         the phone does not sleep mid network call. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Display over other apps. Xiaomi and Redmi phones block
          the alarm screen from opening while the phone is in
          use. A tiny invisible overlay shown for a moment lets
@@ -65,6 +73,26 @@
             android:name=".alarm.AlarmService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
+
+        <!-- Quiet always on sync watcher. Polls Google
+             every 2 minutes so new tasks import and arm
+             without opening the app. specialUse because
+             dataSync is capped at 6 hours a day. -->
+        <service
+            android:name=".sync.SyncWatcherService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Personal reminder sync watcher. Polls my own Google Calendar for deadline reminders and arms offline alarms so tasks are not missed while the app is closed." />
+        </service>
+
+        <!-- Exact alarm wake chain for background sync.
+             Fires every 3 minutes, syncs, restarts the
+             watcher service, and arms the next wake up. -->
+        <receiver
+            android:name=".sync.SyncWakeReceiver"
+            android:exported="false" />
 
         <!-- Receives the alarm when it fires, plus Snooze and Done. -->
         <receiver

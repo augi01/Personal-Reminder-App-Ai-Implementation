@@ -10,6 +10,8 @@ import com.augi.kyutreminder.alarm.AlarmScheduler
 import com.augi.kyutreminder.data.KyutDatabase
 import com.augi.kyutreminder.data.Reminder
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.Calendar
 import java.util.TimeZone
@@ -277,11 +279,19 @@ object CalendarSync {
     // Main sync entry. Google API when signed in, phone
     // calendar provider as fallback. Safe to call often,
     // it only changes rows when events actually changed.
+    // One sync at a time. The watcher service, the wake
+    // chain, WorkManager, and opening the app can all ask
+    // at once now, and two imports running together could
+    // duplicate rows. Extra callers wait their turn.
+    private val syncMutex = Mutex()
+
     suspend fun sync(context: Context): SyncResult {
-        return if (GoogleAuth.isSignedIn(context)) {
-            GoogleCalendarSync.sync(context)
-        } else {
-            syncFromProvider(context)
+        return syncMutex.withLock {
+            if (GoogleAuth.isSignedIn(context)) {
+                GoogleCalendarSync.sync(context)
+            } else {
+                syncFromProvider(context)
+            }
         }
     }
 
