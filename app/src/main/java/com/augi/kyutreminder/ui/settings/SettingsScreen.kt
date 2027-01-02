@@ -225,11 +225,13 @@ fun SettingsScreen(showToast: (String) -> Unit) {
     ) { activityResult ->
         when (val result = GoogleAuth.resultFromIntent(context, activityResult.data)) {
             is GoogleAuth.TokenResult.Ready -> {
-                val email = result.email
-                if (email != null) {
-                    GoogleAuth.saveSignedInEmail(context, email)
-                    signedInEmail = email
-                }
+                // Google may return a token without the
+                // email. Save a placeholder so sync uses the
+                // Google path; sync replaces it with the real
+                // email from the calendar list.
+                val email = result.email ?: "Google account"
+                GoogleAuth.saveSignedInEmail(context, email)
+                signedInEmail = email
                 showToast("Signed in, sir. Syncing from Google now.")
                 CalendarSyncWorker.schedule(context)
                 runSync()
@@ -247,11 +249,9 @@ fun SettingsScreen(showToast: (String) -> Unit) {
         scope.launch {
             when (val result = GoogleAuth.authorize(context)) {
                 is GoogleAuth.TokenResult.Ready -> {
-                    val email = result.email
-                    if (email != null) {
-                        GoogleAuth.saveSignedInEmail(context, email)
-                        signedInEmail = email
-                    }
+                    val email = result.email ?: "Google account"
+                    GoogleAuth.saveSignedInEmail(context, email)
+                    signedInEmail = email
                     showToast("Signed in, sir. Syncing from Google now.")
                     CalendarSyncWorker.schedule(context)
                     runSync()

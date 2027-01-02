@@ -83,7 +83,7 @@ object GoogleAuth {
         // Pin the account after first sign in, so sync never
         // quietly switches to my school account.
         val knownEmail = signedInEmail(appContext)
-        if (knownEmail != null) {
+        if (knownEmail != null && knownEmail.contains("@")) {
             builder.setAccount(Account(knownEmail, "com.google"))
         }
         val request = builder.build()
