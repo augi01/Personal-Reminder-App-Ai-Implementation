@@ -8,6 +8,7 @@ import android.os.Build
 import android.provider.OpenableColumns
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -66,7 +67,9 @@ import com.augi.kyutreminder.alarm.AlarmScheduler
 import com.augi.kyutreminder.alarm.AlarmSoundPlayer
 import com.augi.kyutreminder.alarm.NotificationHelper
 import com.augi.kyutreminder.sync.CalendarSync
-import com.augi.kyutreminder.sync.CalendarSyncWorker
+import com.augi.kyutreminder.sync.GoogleAuth
+import com.augi.kyutreminder.sync.CalendarSync
+import com.augi.kyutreminder.sync.GoogleAuthWorker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -108,6 +111,10 @@ fun SettingsScreen(showToast: (String) -> Unit) {
     // More settings stays closed so the top of Settings
     // looks clean. Permissions and sync live inside it.
     var moreOpen by remember { mutableStateOf(false) }
+    // Google account signed in inside the app, if any.
+    // Only my personal account belongs here. School and
+    // business accounts stay with kyut on the server side.
+    var signedInEmail by remember { mutableStateOf(GoogleAuth.signedInEmail(context)) }
 
     // Pick a sound from my files. The file gets copied into
     // the app storage, so deleting the original is fine.
@@ -163,11 +170,20 @@ fun SettingsScreen(showToast: (String) -> Unit) {
             }
             syncing = false
             syncRefresh++
+            signedInEmail = GoogleAuth.signedInEmail(context)
             when {
                 result == null -> showToast("Sync failed, sir. Try again on Wi-Fi.")
+                result.needsSignIn -> showToast(
+                    "Google sign in expired, sir. Sign in again below."
+                )
                 !result.calendarFound -> showToast(
-                    "Kyut Reminders calendar not found yet, sir. " +
-                        "Check Google account sync on this phone."
+                    if (result.source == "google") {
+                        "No Kyut Reminders calendar on this Google " +
+                            "account, sir. Sign in with your personal account."
+                    } else {
+                        "Kyut Reminders calendar not found yet, sir. " +
+                            "Check Google account sync on this phone."
+                    }
                 )
                 result.imported + result.updated + result.removed == 0 ->
                     showToast("Synced, sir. No new tasks from kyut.")
@@ -200,6 +216,61 @@ fun SettingsScreen(showToast: (String) -> Unit) {
             }
         } else {
             showToast("Calendar permission off, sir. Tasks from kyut cannot sync yet.")
+        }
+    }
+
+    // Google approval screen. It opens when I tap Sign in
+    // and Google still needs account choice or consent.
+    val googleApproval = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { activityResult ->
+        when (val result = GoogleAuth.resultFromIntent(context, activityResult.data)) {
+            is GoogleAuth.TokenResult.Ready -> {
+                val email = result.email
+                if (email != null) {
+                    GoogleAuth.saveSignedInEmail(context, email)
+                    signedInEmail = email
+                }
+                showToast("Signed in, sir. Syncing from Google now.")
+                CalendarSyncWorker.schedule(context)
+                runSync()
+            }
+            is GoogleAuth.TokenResult.NeedsResolution ->
+                showToast("Google sign in did not finish, sir.")
+            is GoogleAuth.TokenResult.Failed ->
+                showToast("Google sign in failed, sir. " + result.message)
+        }
+    }
+
+    // Starts Google sign in. If access was already approved,
+    // no screen shows and sync runs right away.
+    fun signInWithGoogle() {
+        scope.launch {
+            when (val result = GoogleAuth.authorize(context)) {
+                is GoogleAuth.TokenResult.Ready -> {
+                    val email = result.email
+                    if (email != null) {
+                        GoogleAuth.saveSignedInEmail(context, email)
+                        signedInEmail = email
+                    }
+                    showToast("Signed in, sir. Syncing from Google now.")
+                    CalendarSyncWorker.schedule(context)
+                    runSync()
+                }
+                is GoogleAuth.TokenResult.NeedsResolution -> {
+                    try {
+                        googleApproval.launch(
+                            IntentSenderRequest.Builder(
+                                result.pendingIntent.intentSender
+                            ).build()
+                        )
+                    } catch (e: Exception) {
+                        showToast("Could not open Google sign in, sir.")
+                    }
+                }
+                is GoogleAuth.TokenResult.Failed ->
+                    showToast("Google sign in failed, sir. " + result.message)
+            }
         }
     }
 
@@ -461,6 +532,70 @@ fun SettingsScreen(showToast: (String) -> Unit) {
                             modifier = Modifier.padding(horizontal = 22.dp, vertical = 4.dp)
                         )
 
+                        SectionTitle("Google account")
+                        Text(
+                            text = "Sign in with your personal Google account and " +
+                                "the app reads the Kyut Reminders calendar " +
+                                "straight from Google, no phone calendar " +
+                                "middleman. Your school and business accounts " +
+                                "stay with kyut. Kyut reads those and writes " +
+                                "the important reminders into Kyut Reminders.",
+                            color = Ink.copy(alpha = 0.62f),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(horizontal = 22.dp, vertical = 4.dp)
+                        )
+                        if (signedInEmail != null) {
+                            PermissionStatusRow(
+                                label = signedInEmail.orEmpty(),
+                                allowed = true,
+                                allowedText = "signed in",
+                                blockedText = ""
+                            ) { }
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 22.dp),
+                                horizontalArrangement = Arrangement.End
+                            ) {
+                                TextButton(onClick = {
+                                    GoogleAuth.signOut(context)
+                                    signedInEmail = null
+                                    showToast(
+                                        "Signed out, sir. Sync falls back to " +
+                                            "the phone calendar."
+                                    )
+                                }) {
+                                    Text(
+                                        "Sign out",
+                                        color = CoralPink,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        } else {
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 22.dp),
+                                horizontalArrangement = Arrangement.End
+                            ) {
+                                TextButton(onClick = { signInWithGoogle() }) {
+                                    Text(
+                                        "Sign in with Google",
+                                        color = CoralPink,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                            Text(
+                                text = "First time needs the one time Google Cloud " +
+                                    "setup in docs/google-signin-setup.md, sir.",
+                                color = Ink.copy(alpha = 0.62f),
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.padding(horizontal = 22.dp, vertical = 4.dp)
+                            )
+                        }
+
                         SectionTitle("Google Calendar sync")
                         // Read imports tasks. Write lets removing
                         // a synced task delete its calendar event
@@ -556,11 +691,12 @@ fun SettingsScreen(showToast: (String) -> Unit) {
                             )
                         }
                         Text(
-                            text = "Sync is automatic: on open, when the calendar " +
-                                "changes, and every 15 minutes in the background. " +
-                                "Sync now only forces it right away. Google to phone " +
-                                "sync can still take a few minutes on Wi-Fi, and the " +
-                                "app cannot speed that part up.",
+                            text = "Sync is automatic: on open, on resume, and " +
+                                "every 15 minutes in the background. Sync now " +
+                                "only forces it right away. Signed in, the app " +
+                                "asks Google directly. Signed out, it falls back " +
+                                "to the phone calendar below, which can lag " +
+                                "minutes behind Google.",
                             color = Ink.copy(alpha = 0.62f),
                             style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.padding(horizontal = 22.dp, vertical = 4.dp)
@@ -586,7 +722,7 @@ fun SettingsScreen(showToast: (String) -> Unit) {
                             TextButton(
                                 enabled = !syncing,
                                 onClick = {
-                                    if (calendarReadAllowed) {
+                                    if (signedInEmail != null || calendarReadAllowed) {
                                         runSync()
                                     } else {
                                         requestCalendarPermission()

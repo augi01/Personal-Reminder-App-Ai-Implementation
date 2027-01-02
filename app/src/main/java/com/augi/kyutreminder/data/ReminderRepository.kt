@@ -3,6 +3,8 @@ package com.augi.kyutreminder.data
 import android.content.Context
 import com.augi.kyutreminder.alarm.AlarmScheduler
 import com.augi.kyutreminder.sync.CalendarSync
+import com.augi.kyutreminder.sync.GoogleAuth
+import com.augi.kyutreminder.sync.GoogleCalendarSync
 import kotlinx.coroutines.flow.Flow
 import java.util.Calendar
 
@@ -83,8 +85,15 @@ class ReminderRepository(context: Context) {
         AlarmScheduler.cancelReminder(appContext, reminder.id)
         val sourceId = reminder.sourceEventId
         if (sourceId != null) {
-            CalendarSync.addTombstone(appContext, sourceId)
-            CalendarSync.deleteCalendarEvent(appContext, sourceId)
+            CalendarSync.addTombstoneFor(appContext, reminder)
+            // Signed in means delete straight from Google.
+            // Otherwise delete through the phone calendar
+            // provider, which syncs the deletion up.
+            if (GoogleAuth.isSignedIn(appContext)) {
+                GoogleCalendarSync.deleteEvent(appContext, sourceId)
+            } else {
+                CalendarSync.deleteCalendarEvent(appContext, sourceId)
+            }
         }
         dao.delete(reminder)
     }
@@ -94,9 +103,8 @@ class ReminderRepository(context: Context) {
     // reminder, because its calendar event was deleted.
     // The tombstone is cleared either way.
     suspend fun restore(reminder: Reminder) {
-        val sourceId = reminder.sourceEventId
-        if (sourceId != null) {
-            CalendarSync.clearTombstone(appContext, sourceId)
+        if (reminder.sourceEventId != null) {
+            CalendarSync.clearTombstoneFor(appContext, reminder)
         }
         val restored = reminder.copy(sourceEventId = null)
         dao.insert(restored)

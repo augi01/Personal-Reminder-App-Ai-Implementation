@@ -36,7 +36,7 @@ I still review and submit my own school work. The app does not submit anything f
 - Material 3
 - Room local database
 - Android Studio
-- Google Calendar sync through the phone calendar provider, no API key needed
+- Google sign in inside the app, reading the Kyut Reminders calendar straight from the Google Calendar API, with phone calendar provider sync as fallback
 - WorkManager for background sync every 15 minutes
 
 I chose native Android instead of a web wrapped app because alarms, lock screen behavior, exact timing, and offline reliability are important for this project.
@@ -74,7 +74,7 @@ The files are split by screen and by concern. This keeps the project easier to r
 
 ## Current status
 
-Checkpoint 4 is Google Calendar sync, so tasks from my assistant can reach the app.
+Checkpoint 5 is Google sign in inside the app, so it reads the Kyut Reminders calendar straight from Google instead of waiting for the phone calendar sync.
 
 Done so far:
 
@@ -97,10 +97,13 @@ Done so far:
 - Display over other apps workaround so Xiaomi and Redmi phones let the alarm screen open while the phone is in use, with a last alarm launch note in Settings
 - Calendar pages between months with chevrons or swipe, with a Today button to jump back
 - Full screen alarm design changes by category: school deep red, personal coral pink, government amber, company lavender, each with its own icon and label
+- Google sign in with my personal account in Settings, under More settings. The app then syncs the Kyut Reminders calendar directly from the Google Calendar API. My school and business accounts stay with my assistant, which writes the important reminders into that calendar
+- Phone calendar provider sync kept as fallback when signed out. Both paths share one import, so done and removed tasks do not come back on either path
+- One time Google Cloud setup is documented in docs/google-signin-setup.md. No client ID or secret is stored in the app
 
 Next checkpoints:
 
-- Google Calendar sign in and sync
+- Alarm pop-up without the extra banner, and snooze updating the task
 - Final polish and APK build
 
 ## Notes

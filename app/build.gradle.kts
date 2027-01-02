@@ -56,7 +56,13 @@ dependencies {
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
-    // Background sync every hour, even when the app is closed.
+    // Background sync every 15 minutes, even when the app is closed.
     implementation(libs.androidx.work.runtime.ktx)
+    // Google sign in and calendar authorization. The app
+    // signs into my personal account and reads the Kyut
+    // Reminders calendar straight from Google.
+    implementation(libs.play.services.auth)
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play.services.auth)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }

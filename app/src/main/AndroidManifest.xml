@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Talk to Google Calendar API after sign in. -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <!-- Notifications for the alarm and the status bar note. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Exact alarm timing, like a clock app. -->
@@ -9,9 +11,9 @@
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <!-- Vibration while the alarm rings. -->
     <uses-permission android:name="android.permission.VIBRATE" />
-    <!-- Read the Kyut Reminders calendar synced from Google.
-         This is how tasks from kyut reach the phone, no
-         Google sign in or API key needed inside the app. -->
+    <!-- Fallback sync path. Read the Kyut Reminders calendar
+         from phone calendar storage when not signed in with
+         Google inside the app. -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <!-- Delete the calendar event too when I remove a synced
          task in the app, so it does not sync back in. The

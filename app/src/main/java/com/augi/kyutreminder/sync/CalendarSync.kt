@@ -14,17 +14,19 @@ import kotlinx.coroutines.withContext
 import java.util.Calendar
 import java.util.TimeZone
 
-// Sync from the Kyut Reminders Google calendar, without
-// any Google sign in inside the app.
+// Sync from the Kyut Reminders Google calendar.
 //
-// How it works: kyut writes tasks as events in a Google
-// calendar named "Kyut Reminders" on my personal account.
-// My phone already syncs that account, so the events land
-// in the phone calendar storage. This code reads them from
-// there with READ_CALENDAR permission, saves them in the
-// local database, and arms the offline alarms. Removing a
-// synced task in the app also deletes the calendar event
-// with WRITE_CALENDAR, so it is gone from Google too.
+// Primary path: Google sign in inside the app, reading the
+// calendar straight from Google. See GoogleCalendarSync.
+// Fallback path: read the phone calendar provider with
+// READ_CALENDAR permission, for when I am not signed in.
+// Both paths hand their events to importEvents below, so
+// import rules live in one place only.
+//
+// Kyut writes tasks as events in a Google calendar named
+// "Kyut Reminders" on my personal account. Removing a
+// synced task in the app also deletes the calendar event,
+// so it is gone from Google too.
 //
 // Event description can carry simple lines like:
 // category: School
@@ -44,13 +46,18 @@ object CalendarSync {
     private const val DAY_MILLIS = 24 * 60 * 60 * 1000L
 
     // What one sync run did, for the Settings screen text.
+    // Source is "google" for the API path, "phone" for the
+    // provider fallback. NeedsSignIn tells Settings the
+    // Google sign in expired and I should sign in again.
     data class SyncResult(
         val permissionGranted: Boolean,
         val calendarFound: Boolean,
         val calendarName: String?,
         val imported: Int,
         val updated: Int,
-        val removed: Int
+        val removed: Int,
+        val source: String = "phone",
+        val needsSignIn: Boolean = false
     )
 
     fun hasPermission(context: Context): Boolean {
@@ -86,6 +93,25 @@ object CalendarSync {
         saveTombstones(context, updated)
     }
 
+    // Tombstone key that works across both sync paths. The
+    // provider event id and the Google event id are
+    // different, but title and due time are the same.
+    fun titleDueKey(title: String, dueAtMillis: Long): String {
+        return "title:" + title.trim().lowercase() + "|" + dueAtMillis.toString()
+    }
+
+    fun addTombstoneFor(context: Context, reminder: Reminder) {
+        val sourceId = reminder.sourceEventId
+        if (sourceId != null) addTombstone(context, sourceId)
+        addTombstone(context, titleDueKey(reminder.title, reminder.dueAtMillis))
+    }
+
+    fun clearTombstoneFor(context: Context, reminder: Reminder) {
+        val sourceId = reminder.sourceEventId
+        if (sourceId != null) clearTombstone(context, sourceId)
+        clearTombstone(context, titleDueKey(reminder.title, reminder.dueAtMillis))
+    }
+
     fun clearTombstone(context: Context, sourceEventId: String) {
         val updated = tombstones(context).toMutableSet()
         if (updated.remove(sourceEventId)) {
@@ -107,7 +133,7 @@ object CalendarSync {
     // Returns true when an event was actually deleted.
     fun deleteCalendarEvent(context: Context, sourceEventId: String): Boolean {
         if (!hasWritePermission(context)) return false
-        val eventId = sourceEventId.substringBefore("_").toLongOrNull() ?: return false
+        val eventId = sourceEventId.substringBeforeLast("_").toLongOrNull() ?: return false
         return try {
             val uri = ContentUris.withAppendedId(
                 CalendarContract.Events.CONTENT_URI, eventId
@@ -248,9 +274,20 @@ object CalendarSync {
         return matched.id to matched.name
     }
 
-    // Main sync. Safe to call often, it only changes rows
-    // when the calendar events actually changed.
-    suspend fun sync(context: Context): SyncResult = withContext(Dispatchers.IO) {
+    // Main sync entry. Google API when signed in, phone
+    // calendar provider as fallback. Safe to call often,
+    // it only changes rows when events actually changed.
+    suspend fun sync(context: Context): SyncResult {
+        return if (GoogleAuth.isSignedIn(context)) {
+            GoogleCalendarSync.sync(context)
+        } else {
+            syncFromProvider(context)
+        }
+    }
+
+    // Fallback sync through the phone calendar provider.
+    suspend fun syncFromProvider(context: Context): SyncResult =
+        withContext(Dispatchers.IO) {
         val appContext = context.applicationContext
         if (!hasPermission(appContext)) {
             return@withContext SyncResult(false, false, null, 0, 0, 0)
@@ -268,6 +305,20 @@ object CalendarSync {
         val calendarName = calendar.name
 
         val events = readEvents(appContext, calendarId)
+        importEvents(appContext, events, calendarName, calendar.syncEvents)
+    }
+
+    // Shared import for both sync paths. Upserts by source
+    // event id, skips tombstoned and done tasks, guards
+    // against duplicates, deletes future rows whose event
+    // disappeared, and arms alarms for new and changed rows.
+    suspend fun importEvents(
+        context: Context,
+        events: List<Reminder>,
+        calendarName: String,
+        syncEvents: Boolean
+    ): SyncResult = withContext(Dispatchers.IO) {
+        val appContext = context.applicationContext
         val dao = KyutDatabase.get(appContext).reminderDao()
         var imported = 0
         var updated = 0
@@ -279,8 +330,11 @@ object CalendarSync {
             val sourceId = event.sourceEventId ?: continue
             // I removed this task in the app. Never bring it
             // back, even if the calendar event is still here
-            // because the deletion has not synced yet.
+            // because the deletion has not synced yet. The
+            // title and due key catches the same task coming
+            // through the other sync path with a different id.
             if (sourceId in removedIds) continue
+            if (titleDueKey(event.title, event.dueAtMillis) in removedIds) continue
             seenIds.add(sourceId)
             var existing = dao.bySourceEventId(sourceId)
             if (existing == null) {
@@ -335,7 +389,7 @@ object CalendarSync {
             }
         }
 
-        saveSyncState(appContext, calendarName, calendar.syncEvents)
+        saveSyncState(appContext, calendarName, syncEvents)
         SyncResult(true, true, calendarName, imported, updated, removed)
     }
 
@@ -345,9 +399,9 @@ object CalendarSync {
     // rows with the same event id, one per date, and those
     // must stay separate.
     private fun sameEventRow(imported: List<Reminder>, sourceId: String): Reminder? {
-        val eventId = sourceId.substringBefore("_")
+        val eventId = sourceId.substringBeforeLast("_")
         val matches = imported.filter {
-            it.sourceEventId?.substringBefore("_") == eventId
+            it.sourceEventId?.substringBeforeLast("_") == eventId
         }
         return if (matches.size == 1) matches[0] else null
     }
@@ -360,7 +414,7 @@ object CalendarSync {
             old.alarmStyle != new.alarmStyle
     }
 
-    private fun saveSyncState(
+    fun saveSyncState(
         context: Context,
         calendarName: String?,
         syncEvents: Boolean
@@ -440,11 +494,11 @@ object CalendarSync {
         return local.timeInMillis
     }
 
-    private data class Parsed(val category: String, val style: String, val detail: String)
+    data class Parsed(val category: String, val style: String, val detail: String)
 
     // Reads the simple key lines from the event description.
     // Anything else in the description becomes the detail.
-    private fun parseDescription(description: String): Parsed {
+    fun parseDescription(description: String): Parsed {
         var category = "Personal"
         var style = AlarmScheduler.STYLE_FULL
         var detail: String? = null
