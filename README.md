@@ -114,3 +114,5 @@ Next checkpoints:
 ## Notes
 
 This app is made for my personal use. It is not a school submission system and it does not turn in work for me. It only helps me notice deadlines early, review prepared work, and submit on time.
+
+Custom alarm songs play to the end before repeating. Imported sound files are copied into the app, so the original file can be deleted safely.

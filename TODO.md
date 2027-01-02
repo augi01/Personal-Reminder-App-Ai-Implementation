@@ -19,3 +19,8 @@ Saved 2027-01-01 evening. Augi closed his laptop; fix these next session before 
 - Verify on the Redmi: close the app, add a Kyut Reminders event, confirm import and alarm arm within about 2 to 3 minutes without opening the app. Check the watching notification, battery use, and swipe away from recents.
 - Phone settings still matter: battery Unrestricted and autostart allowed, or MIUI can kill the watcher. Force stop stops everything until the app opens again. Offline sync waits for connection.
 - Drawbacks to watch: permanent quiet notification, small battery and data use from polling, and Google sign in expiry in testing mode still needs a manual sign in about weekly.
+
+## Custom alarm song loop (fixed 2027-01-02, needs phone verification)
+- Imported mp4 song cut and repeated after about 7 to 10 seconds. Cause: MediaPlayer isLooping with mp4 container timestamps can loop early. Fix: completion driven restart, whole file plays then repeats, escalating volume kept across repeats, error falls back to system alarm once.
+- Custom sound import copies the file into filesDir/sounds, so deleting the original file is safe. Settings now says so.
+- Verify: ring with the imported song, confirm it plays to the end before repeating.

@@ -321,7 +321,7 @@ fun SettingsScreen(showToast: (String) -> Unit) {
                 if (customName != null) {
                     SoundRow(
                         title = customName.orEmpty(),
-                        detail = "From your files. Saved in app.",
+                        detail = "Copied into the app. Safe to delete the original file.",
                         icon = Icons.Outlined.MusicNote,
                         color = Lavender,
                         selected = selectedSound == AlarmPrefs.SOUND_CUSTOM

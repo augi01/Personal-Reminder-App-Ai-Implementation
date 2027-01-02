@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -64,21 +65,8 @@ object AlarmSoundPlayer {
 
         val uri = soundUri(appContext, AlarmPrefs.sound(appContext))
         try {
-            player = MediaPlayer().apply {
-                setAudioAttributes(
-                    AudioAttributes.Builder()
-                        // Alarm stream, so it rings even on silent mode.
-                        .setUsage(AudioAttributes.USAGE_ALARM)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                        .build()
-                )
-                setDataSource(appContext, uri)
-                isLooping = true
-                prepare()
-                val startVolume = if (escalating) 0.35f else 1.0f
-                setVolume(startVolume, startVolume)
-                start()
-            }
+            player = createRingingPlayer(appContext, uri, isFallback = false)
+            player?.start()
         } catch (e: Exception) {
             // If the chosen file is broken, fall back to the
             // system alarm sound so the alarm still makes noise.
@@ -168,21 +156,91 @@ object AlarmSoundPlayer {
 
     private fun playSystemAlarm(context: Context) {
         try {
-            player = MediaPlayer().apply {
-                setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_ALARM)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                        .build()
-                )
-                setDataSource(context, systemAlarmUri())
-                isLooping = true
-                prepare()
-                start()
-            }
+            player = createRingingPlayer(context, systemAlarmUri(), isFallback = true)
+            player?.start()
         } catch (e: Exception) {
             // No sound available. Vibration and screen still work.
         }
+    }
+
+    // Builds a ringing player that repeats by completion, not
+    // by isLooping. Looping an mp4 can jump back early because
+    // of container timestamps, cutting a song after a few
+    // seconds. Waiting for completion plays the whole file,
+    // then starts it again from the top.
+    private fun createRingingPlayer(
+        context: Context,
+        uri: Uri,
+        isFallback: Boolean
+    ): MediaPlayer {
+        val appContext = context.applicationContext
+        return MediaPlayer().apply {
+            setAudioAttributes(
+                AudioAttributes.Builder()
+                    // Alarm stream, so it rings even on silent mode.
+                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+            )
+            // Keep the CPU awake while ringing. The wake lock
+            // permission is already in the manifest.
+            setWakeMode(appContext, PowerManager.PARTIAL_WAKE_LOCK)
+            setDataSource(appContext, uri)
+            isLooping = false
+            setOnCompletionListener { finished ->
+                // Repeat only while this alarm is still ringing
+                // and this is still the active player. Volume
+                // step is kept, so escalation does not reset.
+                if (ringing && player === finished) {
+                    try {
+                        val volume = currentVolume()
+                        finished.seekTo(0)
+                        finished.setVolume(volume, volume)
+                        finished.start()
+                    } catch (e: Exception) {
+                        // Player died at the seam. Fall back once.
+                        if (!isFallback) {
+                            stopPlayerOnlyKeepRinging()
+                            playSystemAlarm(appContext)
+                        }
+                    }
+                }
+            }
+            setOnErrorListener { failed, _, _ ->
+                // Broken file: fall back to system alarm once.
+                // The fallback itself never retries, so there
+                // is no error loop.
+                if (!isFallback && ringing && player === failed) {
+                    stopPlayerOnlyKeepRinging()
+                    playSystemAlarm(appContext)
+                }
+                true
+            }
+            prepare()
+            val startVolume = currentVolume()
+            setVolume(startVolume, startVolume)
+        }
+    }
+
+    // Volume for the current escalation step.
+    private fun currentVolume(): Float {
+        return if (escalating) {
+            (0.35f + volumeStep * 0.16f).coerceAtMost(1.0f)
+        } else {
+            1.0f
+        }
+    }
+
+    // Releases the player without cancelling vibration or
+    // the escalation timer. Used when swapping to fallback.
+    private fun stopPlayerOnlyKeepRinging() {
+        try {
+            player?.stop()
+        } catch (e: Exception) {
+            // Already stopped. Fine.
+        }
+        player?.release()
+        player = null
     }
 
     private fun startVibration(context: Context) {
