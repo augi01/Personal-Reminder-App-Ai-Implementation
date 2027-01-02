@@ -1,7 +1,5 @@
 package com.augi.kyutreminder.ui.add
 
-import android.app.DatePickerDialog
-import android.app.TimePickerDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -31,13 +29,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.augi.kyutreminder.alarm.AlarmScheduler
 import com.augi.kyutreminder.data.Reminder
 import com.augi.kyutreminder.data.ReminderFormat
 import com.augi.kyutreminder.ui.components.BottomSpacer
+import com.augi.kyutreminder.ui.components.KyutDatePicker
+import com.augi.kyutreminder.ui.components.KyutTimePicker
 import com.augi.kyutreminder.ui.components.ScreenHeader
 import com.augi.kyutreminder.ui.components.glassCard
 import com.augi.kyutreminder.ui.theme.CoralPink
@@ -53,7 +52,6 @@ fun AddScreen(
     onSave: (Reminder) -> Unit,
     showToast: (String) -> Unit
 ) {
-    val context = LocalContext.current
     var title by remember { mutableStateOf("") }
     var detail by remember { mutableStateOf("") }
     var category by remember { mutableStateOf("School") }
@@ -73,6 +71,8 @@ fun AddScreen(
     }
     var dateChoice by remember { mutableStateOf("Tomorrow") }
     var timeChoice by remember { mutableStateOf("9:00 AM") }
+    var showDatePicker by remember { mutableStateOf(false) }
+    var showTimePicker by remember { mutableStateOf(false) }
 
     // Sets the date part only, keeps the picked time.
     fun setDate(calendar: Calendar) {
@@ -126,19 +126,7 @@ fun AddScreen(
                             Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, 1) }
                         )
                         "This weekend" -> setDate(nextSaturday())
-                        "Pick date" -> {
-                            DatePickerDialog(
-                                context,
-                                { _, year, month, day ->
-                                    val picked = Calendar.getInstance()
-                                    picked.set(year, month, day)
-                                    setDate(picked)
-                                },
-                                due.get(Calendar.YEAR),
-                                due.get(Calendar.MONTH),
-                                due.get(Calendar.DAY_OF_MONTH)
-                            ).show()
-                        }
+                        "Pick date" -> showDatePicker = true
                     }
                 }
                 ChipField(
@@ -151,15 +139,7 @@ fun AddScreen(
                         "7:00 AM" -> setTime(7, 0)
                         "9:00 AM" -> setTime(9, 0)
                         "7:00 PM" -> setTime(19, 0)
-                        "Pick time" -> {
-                            TimePickerDialog(
-                                context,
-                                { _, hour, minute -> setTime(hour, minute) },
-                                due.get(Calendar.HOUR_OF_DAY),
-                                due.get(Calendar.MINUTE),
-                                false
-                            ).show()
-                        }
+                        "Pick time" -> showTimePicker = true
                     }
                 }
                 // Shows the exact moment that will be saved.
@@ -218,6 +198,29 @@ fun AddScreen(
                 BottomSpacer()
             }
         }
+    }
+
+    // In-app glass pickers, same look as the rest of the app.
+    if (showDatePicker) {
+        KyutDatePicker(
+            initial = due,
+            onDismiss = { showDatePicker = false },
+            onPick = { picked ->
+                setDate(picked)
+                showDatePicker = false
+            }
+        )
+    }
+    if (showTimePicker) {
+        KyutTimePicker(
+            initialHour = due.get(Calendar.HOUR_OF_DAY),
+            initialMinute = due.get(Calendar.MINUTE),
+            onDismiss = { showTimePicker = false },
+            onPick = { hour, minute ->
+                setTime(hour, minute)
+                showTimePicker = false
+            }
+        )
     }
 }
 

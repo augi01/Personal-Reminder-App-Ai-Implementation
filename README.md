@@ -109,10 +109,13 @@ Done so far:
 Next checkpoints:
 
 - Verify pop-up only alarms and snooze on the phone, locked and unlocked
+- Verify the cleaned More settings cards and the new glass date and time pickers on the phone
 - Final polish and APK build
 
 ## Notes
 
 This app is made for my personal use. It is not a school submission system and it does not turn in work for me. It only helps me notice deadlines early, review prepared work, and submit on time.
+
+More settings is four aligned glass cards with short hints instead of long paragraphs. Picking a date or time in Add reminder uses in-app glass pickers that match the rest of the app.
 
 Custom alarm songs play to the end before repeating. Imported sound files are copied into the app, so the original file can be deleted safely.
