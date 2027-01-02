@@ -203,7 +203,6 @@ class SyncWatcherService : Service() {
         )
         return NotificationCompat.Builder(this, CHANNEL_WATCHER)
             .setSmallIcon(R.drawable.ic_notification_kyut)
-            .setLargeIcon(NotificationHelper.kyutLargeIcon(this))
             .setContentTitle("Kyut Reminder is active")
             .setContentText("New reminders sync automatically.")
             .setPriority(NotificationCompat.PRIORITY_MIN)

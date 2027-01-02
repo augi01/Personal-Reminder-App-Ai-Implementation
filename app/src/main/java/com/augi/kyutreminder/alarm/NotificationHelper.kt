@@ -6,12 +6,9 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.ContextCompat
 import com.augi.kyutreminder.MainActivity
 import com.augi.kyutreminder.R
 
@@ -201,7 +198,6 @@ object NotificationHelper {
             if (quiet) CHANNEL_ALARM_RINGING else CHANNEL_ALARMS
         )
             .setSmallIcon(R.drawable.ic_notification_kyut)
-            .setLargeIcon(kyutLargeIcon(context))
             .setContentTitle(title)
             .setContentText(detail)
             .setStyle(NotificationCompat.BigTextStyle().bigText(detail))
@@ -260,7 +256,6 @@ object NotificationHelper {
 
         val notification = NotificationCompat.Builder(context, CHANNEL_WARNINGS)
             .setSmallIcon(R.drawable.ic_notification_kyut)
-            .setLargeIcon(kyutLargeIcon(context))
             .setContentTitle(title)
             .setContentText(detail)
             .setStyle(NotificationCompat.BigTextStyle().bigText(detail))
@@ -291,7 +286,6 @@ object NotificationHelper {
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ARMED)
             .setSmallIcon(R.drawable.ic_notification_kyut)
-            .setLargeIcon(kyutLargeIcon(context))
             .setContentTitle("Kyut Reminder")
             .setContentText(text)
             .setPriority(NotificationCompat.PRIORITY_LOW)
@@ -342,7 +336,6 @@ object NotificationHelper {
 
         val notification = NotificationCompat.Builder(context, CHANNEL_NEW_REMINDERS)
             .setSmallIcon(R.drawable.ic_notification_kyut)
-            .setLargeIcon(kyutLargeIcon(context))
             .setContentTitle(title)
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
@@ -358,31 +351,6 @@ object NotificationHelper {
             .build()
 
         manager.notify(NOTIF_ID_NEW_REMINDERS, notification)
-    }
-
-    // Kyut mascot as a bitmap for the notification large
-    // icon. MIUI notification cards show the large icon,
-    // and they fell back to the default Android robot
-    // when only the app icon was there. Rendering the
-    // launcher drawable here puts kyut in the card even
-    // if the launcher icon lookup fails. Returns null on
-    // any failure, the notification still posts without it.
-    fun kyutLargeIcon(context: Context): Bitmap? {
-        return try {
-            val drawable = ContextCompat.getDrawable(
-                context, R.drawable.ic_launcher
-            ) ?: return null
-            val size = 192
-            val bitmap = Bitmap.createBitmap(
-                size, size, Bitmap.Config.ARGB_8888
-            )
-            val canvas = Canvas(bitmap)
-            drawable.setBounds(0, 0, size, size)
-            drawable.draw(canvas)
-            bitmap
-        } catch (e: Exception) {
-            null
-        }
     }
 
     fun cancelAlarmNotification(context: Context) {

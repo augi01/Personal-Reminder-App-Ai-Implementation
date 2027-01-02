@@ -48,3 +48,9 @@ Saved 2027-01-01 evening. Augi closed his laptop; fix these next session before 
 - Every notification builder also sets a large icon: NotificationHelper.kyutLargeIcon renders the launcher drawable to a 192px bitmap, used by alarm, warning, armed, and new reminder notes, and by the sync watcher note. MIUI cards show the large icon, so kyut appears even if the app icon lookup falls back.
 - Watcher note rechecked: sync_watcher_quiet channel at minimum importance, old sync_watcher channel deleted on build, silent, only alert once, secret visibility off the lock screen, showWhen false, posted once per service life with the cached notification reused.
 - Verify on the phone after reinstall: home screen icon is kyut, lock screen and shade cards show kyut not the robot, watcher note stays silent and off the lock screen.
+
+## Icon do it right (built 2027-01-02, needs phone verification)
+- Augi circled the left icon in MIUI notification cards: still the default Android robot, and the right large icon was a pink tile with a tiny mascot. The left card icon is the application launcher icon, so the manifest points back to the adaptive mipmaps: icon @mipmap/ic_launcher, roundIcon @mipmap/ic_launcher_round. Adaptive icons live only in mipmap-anydpi-v26 (the non-v26 mipmap-anydpi pair was removed locally; snapshot push cannot delete it remotely, so delete those two files in the repo if the build complains), solid pink background #FFD6E7.
+- Mascot foreground redrawn big: face x 24 to 84, y 31 to 84 on the 108 canvas, gold horn above it, larger eyes and cheeks, so kyut fills the tile and reads clearly at card size.
+- Removed setLargeIcon from every notification and deleted the kyutLargeIcon helper, so the duplicate pink tile on the right of the card is gone. Small icon stays the kyut silhouette.
+- Verify on the phone after reinstall: left icon in notification cards and home screen show the big kyut face on pink, no robot, no right-side pink tile.
