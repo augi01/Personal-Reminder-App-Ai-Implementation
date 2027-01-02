@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import com.augi.kyutreminder.MainActivity
+import com.augi.kyutreminder.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -158,7 +159,7 @@ class SyncWatcherService : Service() {
                 "Background sync",
                 NotificationManager.IMPORTANCE_MIN
             ).apply {
-                description = "Quiet note while kyut watches for new tasks"
+                description = "Quiet note while background sync is active"
                 setShowBadge(false)
             }
             manager.createNotificationChannel(channel)
@@ -175,9 +176,9 @@ class SyncWatcherService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         return NotificationCompat.Builder(this, CHANNEL_WATCHER)
-            .setSmallIcon(android.R.drawable.ic_popup_sync)
-            .setContentTitle("Kyut is watching, sir")
-            .setContentText("New tasks import and arm by themselves.")
+            .setSmallIcon(R.drawable.ic_notification_kyut)
+            .setContentTitle("Kyut Reminder is active")
+            .setContentText("New reminders sync automatically.")
             .setPriority(NotificationCompat.PRIORITY_MIN)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setOngoing(true)

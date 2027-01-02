@@ -10,6 +10,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.augi.kyutreminder.MainActivity
+import com.augi.kyutreminder.R
 
 // Builds the notifications for alarms.
 //
@@ -62,7 +63,7 @@ object NotificationHelper {
             "Alarm status",
             NotificationManager.IMPORTANCE_LOW
         ).apply {
-            description = "Shows the next armed alarm in the status bar"
+            description = "Shows your next reminder in the status bar"
         }
         manager.createNotificationChannel(armed)
 
@@ -84,10 +85,10 @@ object NotificationHelper {
         // bar only, so they never interrupt what I am doing.
         val warnings = NotificationChannel(
             CHANNEL_WARNINGS,
-            "Early warnings",
+            "Upcoming reminders",
             NotificationManager.IMPORTANCE_LOW
         ).apply {
-            description = "Quiet status bar warnings before a deadline"
+            description = "Quiet status bar notes before a deadline"
             lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
         }
         manager.createNotificationChannel(warnings)
@@ -180,7 +181,7 @@ object NotificationHelper {
             context,
             if (quiet) CHANNEL_ALARM_RINGING else CHANNEL_ALARMS
         )
-            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setSmallIcon(R.drawable.ic_notification_kyut)
             .setContentTitle(title)
             .setContentText(detail)
             .setStyle(NotificationCompat.BigTextStyle().bigText(detail))
@@ -208,12 +209,12 @@ object NotificationHelper {
         }
         return builder
             .addAction(
-                android.R.drawable.ic_lock_idle_alarm,
+                R.drawable.ic_notification_kyut,
                 if (snoozeMinutes < 60) "Snooze $snoozeMinutes min" else "Snooze 1 hour",
                 actionPendingIntent(context, AlarmReceiver.ACTION_SNOOZE, reminderId, title, detail, deadlineLabel, snoozeMinutes, category, 2002)
             )
             .addAction(
-                android.R.drawable.checkbox_on_background,
+                R.drawable.ic_notification_kyut,
                 "Done",
                 actionPendingIntent(context, AlarmReceiver.ACTION_DONE, reminderId, title, detail, deadlineLabel, snoozeMinutes, category, 2003)
             )
@@ -238,7 +239,7 @@ object NotificationHelper {
         )
 
         val notification = NotificationCompat.Builder(context, CHANNEL_WARNINGS)
-            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setSmallIcon(R.drawable.ic_notification_kyut)
             .setContentTitle(title)
             .setContentText(detail)
             .setStyle(NotificationCompat.BigTextStyle().bigText(detail))
@@ -268,7 +269,7 @@ object NotificationHelper {
         )
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ARMED)
-            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setSmallIcon(R.drawable.ic_notification_kyut)
             .setContentTitle("Kyut Reminder")
             .setContentText(text)
             .setPriority(NotificationCompat.PRIORITY_LOW)

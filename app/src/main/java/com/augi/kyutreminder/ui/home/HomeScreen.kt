@@ -99,13 +99,13 @@ fun HomeScreen(reminders: List<Reminder>, onProfileClick: () -> Unit) {
                             val snoozedUntil = next.snoozedUntilMillis
                             if (snoozedUntil != null && snoozedUntil > now) {
                                 ReminderFormat.snoozedLabel(snoozedUntil) +
-                                    ". Offline alarm armed."
+                                    ". Reminder is set, works offline."
                             } else {
                                 ReminderFormat.fullLabel(next.dueAtMillis) +
-                                    ". Offline alarm armed."
+                                    ". Reminder is set, works offline."
                             }
                         } else {
-                            "Add a reminder and I will guard it offline."
+                            "Add a reminder and I will keep it ready offline."
                         }
                     )
                 }

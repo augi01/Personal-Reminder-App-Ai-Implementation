@@ -83,11 +83,11 @@ fun TasksScreen(
                 ) {
                     KyutMascot(tileSize = 54.dp)
                     Column(Modifier.weight(1f)) {
-                        Text("Kyut is watching your tasks", color = Ink, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                        Text("Your reminders, sir", color = Ink, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.height(4.dp))
                         MutedText("Check a task done here and its alarms stop.")
                     }
-                    ArmedStatus("Working")
+                    ArmedStatus("Ready")
                 }
                 Spacer(Modifier.height(14.dp))
                 // Undo row shows after removing a task, in case it was a mistake.
@@ -104,7 +104,7 @@ fun TasksScreen(
                         TextButton(onClick = {
                             lastRemoved?.let { removed -> onUndoRemove(removed) }
                             lastRemoved = null
-                            showToast("Task restored, sir. Alarms re-armed.")
+                            showToast("Task restored, sir. Reminder is set again.")
                         }) {
                             Text("Undo", color = CoralPink, fontWeight = FontWeight.Bold)
                         }
@@ -133,7 +133,7 @@ fun TasksScreen(
                         onToggleDone(reminder)
                         showToast(
                             if (!reminder.done) "Marked done, sir. Alarms stopped."
-                            else "Reopened, sir. Alarms re-armed."
+                            else "Reopened, sir. Reminder is set again."
                         )
                     },
                     onLongPress = { taskToRemove = reminder }

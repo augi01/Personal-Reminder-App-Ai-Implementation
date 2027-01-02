@@ -168,7 +168,7 @@ fun AlarmScreen(
                     )
                 }
                 Text(
-                    theme.eyebrow + " · SIR, ACTION NEEDED",
+                    theme.eyebrow + " · A REMINDER FOR YOU, SIR",
                     color = theme.softText,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold
@@ -220,7 +220,7 @@ fun AlarmScreen(
             Spacer(Modifier.height(12.dp))
             OutlinedButton(
                 onClick = {
-                    message = "Snoozed, sir. I will return."
+                    message = "Snoozed, sir. I will remind you again."
                     onSnooze?.invoke()
                 },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp),

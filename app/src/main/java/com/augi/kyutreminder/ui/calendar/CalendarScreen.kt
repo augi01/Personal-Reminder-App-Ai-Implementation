@@ -412,6 +412,6 @@ private fun CalendarRow(reminder: Reminder) {
                     reminder.detail + snoozeNote
             )
         }
-        ArmedStatus("Armed")
+        ArmedStatus("Ready")
     }
 }

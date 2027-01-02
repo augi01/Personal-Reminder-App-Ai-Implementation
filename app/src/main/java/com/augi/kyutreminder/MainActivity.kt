@@ -203,7 +203,7 @@ fun KyutApp(startScreen: KyutScreen = KyutScreen.Home) {
                 KyutScreen.Add -> AddScreen(
                     onSave = { reminder: Reminder ->
                         scope.launch(Dispatchers.IO) { repository.add(reminder) }
-                        toast = "Saved, sir. Alarm armed on this phone. It fires even offline."
+                        toast = "Saved, sir. Reminder is set on this phone. It works even offline."
                         screen = KyutScreen.Tasks
                     },
                     showToast = { toast = it }

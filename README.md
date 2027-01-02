@@ -29,6 +29,7 @@ I still review and submit my own school work. The app does not submit anything f
 - Icon only bottom navigation with Add in the center
 - Clean glass style design with pink and lavender colors
 - Kyut mascot launcher icon, adaptive vector icon centered in the safe zone
+- Kyut mascot notification icon, monochrome silhouette for the status bar and lock screen
 
 ## Tech stack
 
@@ -101,7 +102,7 @@ Done so far:
 - Google sign in with my personal account in Settings, under More settings. The app then syncs the Kyut Reminders calendar directly from the Google Calendar API. My school and business accounts stay with my assistant, which writes the important reminders into that calendar
 - Phone calendar provider sync kept as fallback when signed out. Both paths share one import, so done and removed tasks do not come back on either path
 - One time Google Cloud setup is documented in docs/google-signin-setup.md. No client ID or secret is stored in the app
-- Always on background sync toggle in Settings, under More settings, on by default. It shows a quiet watching notification and the last background sync time and result
+- Always on background sync toggle in Settings, under More settings, on by default. It shows a quiet active notification and the last background sync time and result
 - Honest limit: Android and especially Xiaomi and Redmi battery saving can still kill background work. Battery set to Unrestricted and autostart allowed make it reliable. Force stopping the app stops everything until the app is opened again, and no internet means sync waits for the next connection
 - Alarm pop-up only, no banner. The loud notification only launches the alarm screen, then it is swapped for a quiet ongoing note in the shade with Snooze and Done. If the screen cannot open, the loud notification stays so the alarm is never hidden
 - Early warnings 1 day and 1 hour before are status bar only now, no banner and no sound
