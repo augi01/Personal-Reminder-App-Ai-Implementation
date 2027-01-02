@@ -34,6 +34,20 @@ import androidx.core.content.ContextCompat
 class AlarmService : Service() {
 
     companion object {
+        // AlarmActivity sends this once it is showing, so
+        // the loud launcher notification is swapped for
+        // the quiet ongoing one and no banner sits over
+        // the pop-up. See NotificationHelper.
+        const val ACTION_QUIET_NOTIFICATION =
+            "com.augi.kyutreminder.ALARM_QUIET_NOTIFICATION"
+
+        // True while the ringing service is alive, so
+        // AlarmActivity knows whether to ask the service
+        // for the quiet swap or post it directly.
+        @Volatile
+        var isRunning: Boolean = false
+            private set
+
         // Starts the ringing service. Returns false if the
         // phone refused, so the receiver can fall back to
         // the notification only path.
@@ -71,6 +85,39 @@ class AlarmService : Service() {
             }
         }
 
+        // Asks the running service to swap its loud
+        // foreground notification for the quiet version.
+        // Returns false when the service is not running,
+        // so the caller posts the quiet version directly.
+        fun quietNotification(
+            context: Context,
+            reminderId: Long,
+            title: String,
+            detail: String,
+            deadlineLabel: String,
+            snoozeMinutes: Int,
+            category: String = "Personal"
+        ): Boolean {
+            if (!isRunning) return false
+            val intent = Intent(context, AlarmService::class.java).apply {
+                action = ACTION_QUIET_NOTIFICATION
+                putExtra(AlarmScheduler.EXTRA_REMINDER_ID, reminderId)
+                putExtra(AlarmScheduler.EXTRA_TITLE, title)
+                putExtra(AlarmScheduler.EXTRA_DETAIL, detail)
+                putExtra(AlarmScheduler.EXTRA_DEADLINE_LABEL, deadlineLabel)
+                putExtra(AlarmScheduler.EXTRA_SNOOZE_MINUTES, snoozeMinutes)
+                putExtra(AlarmScheduler.EXTRA_CATEGORY, category)
+            }
+            return try {
+                // Service is already foreground, a plain
+                // start just delivers the command to it.
+                context.startService(intent)
+                true
+            } catch (e: Exception) {
+                false
+            }
+        }
+
         // Stops ringing. Safe to call when not running.
         fun stop(context: Context) {
             try {
@@ -99,6 +146,34 @@ class AlarmService : Service() {
             ?: "Due now"
         val snoozeMinutes = intent.getIntExtra(AlarmScheduler.EXTRA_SNOOZE_MINUTES, 60)
         val category = intent.getStringExtra(AlarmScheduler.EXTRA_CATEGORY) ?: "Personal"
+        isRunning = true
+
+        if (intent.action == ACTION_QUIET_NOTIFICATION) {
+            if (!AlarmSoundPlayer.isRinging()) {
+                // Alarm already ended. Do not revive the
+                // service just to post a quiet note.
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            // Alarm screen is showing. Swap the loud
+            // launcher notification for the quiet ongoing
+            // one, same id, so no banner covers the
+            // pop-up. Sound keeps playing, actions stay.
+            val quiet = NotificationHelper.buildAlarmNotification(
+                this, reminderId, title, detail,
+                deadlineLabel, snoozeMinutes, category, quiet = true
+            )
+            try {
+                startForegroundCompat(quiet)
+            } catch (e: Exception) {
+                // Swap refused. Post it directly instead.
+                NotificationHelper.downgradeAlarmNotification(
+                    this, reminderId, title, detail,
+                    deadlineLabel, snoozeMinutes, category
+                )
+            }
+            return START_NOT_STICKY
+        }
 
         // Same loud notification as before, now as the
         // foreground service notification. Its full screen
@@ -108,19 +183,7 @@ class AlarmService : Service() {
             this, reminderId, title, detail, deadlineLabel, snoozeMinutes, category
         )
         try {
-            if (Build.VERSION.SDK_INT >= 29) {
-                // Android 10 and up wants the service type.
-                // Android 14 and up also checks the matching
-                // FOREGROUND_SERVICE_MEDIA_PLAYBACK permission
-                // and the manifest foregroundServiceType.
-                startForeground(
-                    NotificationHelper.NOTIF_ID_ALARM,
-                    notification,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
-                )
-            } else {
-                startForeground(NotificationHelper.NOTIF_ID_ALARM, notification)
-            }
+            startForegroundCompat(notification)
         } catch (e: Exception) {
             // Could not go foreground. Still post the loud
             // notification so the alarm is not lost, then stop.
@@ -248,9 +311,27 @@ class AlarmService : Service() {
         return START_NOT_STICKY
     }
 
+    // Goes foreground with the alarm notification id.
+    // Android 10 and up wants the service type. Android
+    // 14 and up also checks the matching
+    // FOREGROUND_SERVICE_MEDIA_PLAYBACK permission and
+    // the manifest foregroundServiceType.
+    private fun startForegroundCompat(notification: android.app.Notification) {
+        if (Build.VERSION.SDK_INT >= 29) {
+            startForeground(
+                NotificationHelper.NOTIF_ID_ALARM,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+            )
+        } else {
+            startForeground(NotificationHelper.NOTIF_ID_ALARM, notification)
+        }
+    }
+
     override fun onDestroy() {
         // Done, Snooze, or Review stopped the service.
         // Sound off, notification gone.
+        isRunning = false
         AlarmSoundPlayer.stop()
         stopForeground(STOP_FOREGROUND_REMOVE)
         NotificationHelper.cancelAlarmNotification(this)

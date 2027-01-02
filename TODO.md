@@ -2,16 +2,16 @@
 
 Saved 2027-01-01 evening. Augi closed his laptop; fix these next session before new features.
 
-## 1. Alarm pop-up must not also show a banner
-- When the full-screen alarm pops up, a heads-up banner notification also appears. Augi wants pop-up only, no banner.
-- Reminder warnings (1 day / 1 hour before) should go to the status bar only, no banner either.
-- Likely fix: alarm notification channel importance / fullScreenIntent behavior so the notification does not heads-up when the activity launches; cancel or downgrade the notification once AlarmActivity is showing. Heads-up reminder kind should use a lower-importance channel (status bar only).
-- Verify on Redmi unlocked and locked.
+## 1. Alarm pop-up must not also show a banner (built 2027-01-02, needs phone verification)
+- Built: the loud high importance notification is only the launcher, it carries the full screen intent that opens AlarmActivity locked or unlocked. The moment AlarmActivity is showing, it asks AlarmService to swap the foreground notification under the same id 1001 for a quiet ongoing version on the new low importance alarm_ringing channel, no banner, no notification sound, Snooze and Done actions kept. Fallback path with no service posts the quiet version directly. If the activity fails to open, the loud version stays as the fallback, so the alarm is never silent or hidden.
+- Built: reminder warnings 1 day and 1 hour before moved to the new low importance warnings channel. Status bar only, no banner, no sound, tap opens Tasks, category color and icon kept. Warning ids stay 4000 plus reminder id, distinct from alarm 1001, armed 1002, and sync watcher 1003.
+- Verify on Redmi unlocked and locked: pop-up with no banner over it, quiet note in the shade with working Snooze and Done, early warning sitting in the status bar only.
 
-## 2. Snooze must update the task
-- When Augi snoozes an alarm, the task in Tasks should show it was snoozed and show the new snooze time.
-- Likely fix: store snoozedUntilMillis on the reminder (Room migration), update on snooze from alarm screen and notification action, show "Snoozed until ..." in Tasks/Home, clear on Done or when the snoozed alarm fires.
-- Snooze should also add another alarm entry/time to the task view so he can see the next ring.
+## 2. Snooze must update the task (built 2027-01-02, needs phone verification)
+- Built: snoozedUntilMillis column on the reminder, database version 3 with a migration that keeps old data. Snooze from the alarm screen and from the notification action both save the exact ring time scheduleSnooze armed. Original due time never changes. Snooze length unchanged, 1 hour, 1 minute for the test alarm.
+- Built: Tasks and Home show a "Snoozed until ..." chip while the snooze is in the future, Home sorts by ring time and the next card shows the snooze time. Calendar rows append the snoozed note.
+- Built: snooze clears on Done, on remove the row is deleted, and when the snoozed alarm fires the receiver clears only an arrived snooze, never a fresh one. Sync import preserves snooze state on update unless the title or due time changed. Boot re-arms at the snooze time, not the original due time.
+- Verify on the phone: snooze a real alarm, check the chip in Tasks and Home, reboot and confirm it still rings at the snooze time, mark done and confirm the chip is gone.
 
 ## Background sync (built 2027-01-02, needs phone verification)
 - Augi chose always on sync. Built in three layers: quiet foreground service polling every 2 minutes (specialUse type, because Android 15 caps dataSync at 6 hours a day), exact alarm wake chain every 3 minutes that syncs and restarts the service, and the existing 15 minute WorkManager backstop.

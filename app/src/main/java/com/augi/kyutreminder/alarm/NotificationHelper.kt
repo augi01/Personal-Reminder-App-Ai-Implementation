@@ -12,15 +12,32 @@ import androidx.core.app.NotificationManagerCompat
 import com.augi.kyutreminder.MainActivity
 
 // Builds the notifications for alarms.
-// One loud channel for ringing alarms, one quiet channel
-// for the status bar "alarm armed" note.
+//
+// Pop-up only rule: the ringing alarm is the full screen
+// pop-up, never a pop-up plus a heads-up banner. So the
+// loud channel below is only the launcher. It carries the
+// full screen intent that opens AlarmActivity, including
+// over the lock screen. The moment AlarmActivity is
+// showing, the notification is replaced under the same id
+// with a quiet ongoing version on the ringing channel:
+// status bar and shade only, no banner, Snooze and Done
+// actions kept. If the activity fails to open, the loud
+// version stays, so the alarm is never silent or hidden.
+//
+// Early warnings are status bar only too, on their own
+// low importance channel. No banner, no sound.
+//
+// Ids: alarm 1001, armed note 1002, sync watcher 1003
+// in SyncWatcherService, warnings 4000 plus reminder id.
 object NotificationHelper {
 
     const val CHANNEL_ALARMS = "alarms"
+    const val CHANNEL_ALARM_RINGING = "alarm_ringing"
+    const val CHANNEL_WARNINGS = "warnings"
     const val CHANNEL_ARMED = "armed"
     const val NOTIF_ID_ALARM = 1001
     const val NOTIF_ID_ARMED = 1002
-    const val NOTIF_ID_HEADS_UP_BASE = 4000
+    const val NOTIF_ID_WARNING_BASE = 4000
 
     // Channels must exist before posting. Safe to call many times.
     fun ensureChannels(context: Context) {
@@ -48,6 +65,32 @@ object NotificationHelper {
             description = "Shows the next armed alarm in the status bar"
         }
         manager.createNotificationChannel(armed)
+
+        // Quiet version of the ringing alarm, posted once
+        // the alarm screen is up. Low importance means no
+        // heads-up banner and no sound from the
+        // notification itself. The service plays the sound.
+        val ringing = NotificationChannel(
+            CHANNEL_ALARM_RINGING,
+            "Ringing alarm",
+            NotificationManager.IMPORTANCE_LOW
+        ).apply {
+            description = "Quiet note while the alarm screen is showing"
+            lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
+        }
+        manager.createNotificationChannel(ringing)
+
+        // Early warnings, 1 day and 1 hour before. Status
+        // bar only, so they never interrupt what I am doing.
+        val warnings = NotificationChannel(
+            CHANNEL_WARNINGS,
+            "Early warnings",
+            NotificationManager.IMPORTANCE_LOW
+        ).apply {
+            description = "Quiet status bar warnings before a deadline"
+            lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
+        }
+        manager.createNotificationChannel(warnings)
     }
 
     // The loud one. Full screen intent opens the alarm screen
@@ -71,10 +114,14 @@ object NotificationHelper {
         )
     }
 
-    // Builds the loud alarm notification without posting it.
-    // AlarmService uses it as its foreground notification,
-    // showAlarmNotification posts it directly as fallback.
-    fun buildAlarmNotification(
+    // Replaces the loud alarm notification with the quiet
+    // ongoing version, same id, once AlarmActivity is
+    // showing. This is what removes the banner: the pop-up
+    // stays, the heads-up goes. Snooze and Done actions
+    // stay in the shade. Used directly when the service is
+    // not running; AlarmService does the same swap through
+    // startForeground when it owns the notification.
+    fun downgradeAlarmNotification(
         context: Context,
         reminderId: Long,
         title: String,
@@ -82,6 +129,34 @@ object NotificationHelper {
         deadlineLabel: String,
         snoozeMinutes: Int,
         category: String = "Personal"
+    ) {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        manager.notify(
+            NOTIF_ID_ALARM,
+            buildAlarmNotification(
+                context, reminderId, title, detail,
+                deadlineLabel, snoozeMinutes, category, quiet = true
+            )
+        )
+    }
+
+    // Builds the alarm notification without posting it.
+    // Loud version: AlarmService uses it as its foreground
+    // notification, showAlarmNotification posts it directly
+    // as fallback. Its full screen intent opens the alarm
+    // screen, locked or not.
+    // Quiet version: same notification on the low
+    // importance ringing channel, no full screen intent,
+    // no banner. Posted once the alarm screen is showing.
+    fun buildAlarmNotification(
+        context: Context,
+        reminderId: Long,
+        title: String,
+        detail: String,
+        deadlineLabel: String,
+        snoozeMinutes: Int,
+        category: String = "Personal",
+        quiet: Boolean = false
     ): Notification {
         ensureChannels(context)
 
@@ -101,20 +176,37 @@ object NotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        return NotificationCompat.Builder(context, CHANNEL_ALARMS)
+        val builder = NotificationCompat.Builder(
+            context,
+            if (quiet) CHANNEL_ALARM_RINGING else CHANNEL_ALARMS
+        )
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentTitle(title)
             .setContentText(detail)
             .setStyle(NotificationCompat.BigTextStyle().bigText(detail))
-            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setPriority(
+                if (quiet) NotificationCompat.PRIORITY_LOW
+                else NotificationCompat.PRIORITY_MAX
+            )
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setColor(categoryColorInt(category))
             .setSubText(category)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
             .setAutoCancel(false)
-            .setFullScreenIntent(fullScreenPending, true)
+            // Updating this notification must not alert again.
+            .setOnlyAlertOnce(true)
             .setContentIntent(fullScreenPending)
+        if (quiet) {
+            // Screen already showing. No banner, no sound
+            // from the notification. Service owns the sound.
+            builder.setSilent(true)
+        } else {
+            // Launcher version. Full screen intent is what
+            // opens AlarmActivity over the lock screen.
+            builder.setFullScreenIntent(fullScreenPending, true)
+        }
+        return builder
             .addAction(
                 android.R.drawable.ic_lock_idle_alarm,
                 if (snoozeMinutes < 60) "Snooze $snoozeMinutes min" else "Snooze 1 hour",
@@ -128,9 +220,10 @@ object NotificationHelper {
             .build()
     }
 
-    // Early warning notification. Loud heads up, but it does
-    // not take over the screen. Tapping it opens Tasks.
-    fun showHeadsUpNotification(context: Context, reminderId: Long, title: String, detail: String, category: String = "Personal") {
+    // Early warning notification, 1 day and 1 hour before.
+    // Status bar only: low importance channel, no banner,
+    // no sound. Tapping it opens Tasks.
+    fun showWarningNotification(context: Context, reminderId: Long, title: String, detail: String, category: String = "Personal") {
         ensureChannels(context)
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
 
@@ -144,21 +237,22 @@ object NotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val notification = NotificationCompat.Builder(context, CHANNEL_ALARMS)
+        val notification = NotificationCompat.Builder(context, CHANNEL_WARNINGS)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentTitle(title)
             .setContentText(detail)
             .setStyle(NotificationCompat.BigTextStyle().bigText(detail))
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setColor(categoryColorInt(category))
             .setSubText(category)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setSilent(true)
             .setAutoCancel(true)
             .setContentIntent(openTasks)
             .build()
 
-        manager.notify(NOTIF_ID_HEADS_UP_BASE + reminderId.toInt(), notification)
+        manager.notify(NOTIF_ID_WARNING_BASE + reminderId.toInt(), notification)
     }
 
     // Quiet status bar note so I know an alarm is armed.

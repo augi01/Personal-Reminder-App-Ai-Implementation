@@ -33,11 +33,28 @@ class AlarmReceiver : BroadcastReceiver() {
         when (intent.action) {
             ACTION_FIRE -> {
                 if (kind == AlarmScheduler.KIND_HEADS_UP) {
-                    // Early warning only. No ringing, no takeover.
-                    NotificationHelper.showHeadsUpNotification(
+                    // Early warning only. Status bar note,
+                    // no banner, no ringing, no takeover.
+                    NotificationHelper.showWarningNotification(
                         context, reminderId, title, detail, category
                     )
                 } else {
+                    if (reminderId != 0L) {
+                        // This ring spends any snooze that
+                        // led to it, so the task stops
+                        // showing "Snoozed until" while it
+                        // rings. Only an arrived snooze is
+                        // cleared, never a fresh one.
+                        val pending = goAsync()
+                        CoroutineScope(Dispatchers.IO).launch {
+                            try {
+                                ReminderRepository(context)
+                                    .clearSnoozeIfFired(reminderId)
+                            } finally {
+                                pending.finish()
+                            }
+                        }
+                    }
                     // Full alarm goes through AlarmService. The
                     // service rings and opens AlarmActivity itself,
                     // which works even when the phone is unlocked
@@ -78,7 +95,7 @@ class AlarmReceiver : BroadcastReceiver() {
                 AlarmService.stop(context)
                 AlarmSoundPlayer.stop()
                 NotificationHelper.cancelAlarmNotification(context)
-                AlarmScheduler.scheduleSnooze(
+                val untilMillis = AlarmScheduler.scheduleSnooze(
                     context = context,
                     reminderId = reminderId,
                     title = title,
@@ -87,6 +104,20 @@ class AlarmReceiver : BroadcastReceiver() {
                     snoozeMinutes = snoozeMinutes,
                     category = category
                 )
+                if (reminderId != 0L) {
+                    // Save the ring time on the task so it
+                    // shows "Snoozed until" in Tasks and
+                    // Home, and survives a reboot.
+                    val pending = goAsync()
+                    CoroutineScope(Dispatchers.IO).launch {
+                        try {
+                            ReminderRepository(context)
+                                .snoozeById(reminderId, untilMillis)
+                        } finally {
+                            pending.finish()
+                        }
+                    }
+                }
             }
             ACTION_DONE -> {
                 AlarmService.stop(context)

@@ -18,8 +18,31 @@ interface ReminderDao {
     @Query("SELECT * FROM reminders ORDER BY dueAtMillis ASC")
     fun observeAll(): Flow<List<Reminder>>
 
-    @Query("SELECT * FROM reminders WHERE done = 0 AND dueAtMillis > :now ORDER BY dueAtMillis ASC")
+    // Future undone reminders, including snoozed ones
+    // whose due time already passed but whose snooze
+    // ring is still ahead. Boot uses this to re-arm.
+    @Query(
+        "SELECT * FROM reminders WHERE done = 0 AND " +
+            "(dueAtMillis > :now OR " +
+            "(snoozedUntilMillis IS NOT NULL AND snoozedUntilMillis > :now)) " +
+            "ORDER BY dueAtMillis ASC"
+    )
     suspend fun futureUndone(now: Long): List<Reminder>
+
+    // Saves or clears the snooze ring time for one task.
+    @Query("UPDATE reminders SET snoozedUntilMillis = :untilMillis WHERE id = :id")
+    suspend fun setSnoozedUntil(id: Long, untilMillis: Long?)
+
+    // Clears the snooze only if its ring time already
+    // arrived. The time check matters: the alarm fire
+    // handler clears the old snooze in the background,
+    // and that must never wipe a fresh snooze I just set
+    // from the ringing screen.
+    @Query(
+        "UPDATE reminders SET snoozedUntilMillis = NULL WHERE id = :id " +
+            "AND snoozedUntilMillis IS NOT NULL AND snoozedUntilMillis <= :firedBefore"
+    )
+    suspend fun clearSnoozeIfFired(id: Long, firedBefore: Long)
 
     @Query("SELECT * FROM reminders WHERE id = :id")
     suspend fun byId(id: Long): Reminder?

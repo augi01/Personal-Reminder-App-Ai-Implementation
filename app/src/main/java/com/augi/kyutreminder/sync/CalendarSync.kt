@@ -369,13 +369,24 @@ object CalendarSync {
                 // kyut edited the event. Update and re-arm.
                 // The source id is updated too, so the row
                 // points at the current calendar event.
+                // Snooze state is mine, not the calendar's,
+                // so sync keeps it. Only a real title or
+                // due time change clears it, because then
+                // the old snooze ring no longer makes sense.
+                val materialChange = existing.title != event.title ||
+                    existing.dueAtMillis != event.dueAtMillis
                 val merged = existing.copy(
                     title = event.title,
                     detail = event.detail,
                     dueAtMillis = event.dueAtMillis,
                     category = event.category,
                     alarmStyle = event.alarmStyle,
-                    sourceEventId = sourceId
+                    sourceEventId = sourceId,
+                    snoozedUntilMillis = if (materialChange) {
+                        null
+                    } else {
+                        existing.snoozedUntilMillis
+                    }
                 )
                 dao.update(merged)
                 AlarmScheduler.cancelReminder(appContext, merged.id)

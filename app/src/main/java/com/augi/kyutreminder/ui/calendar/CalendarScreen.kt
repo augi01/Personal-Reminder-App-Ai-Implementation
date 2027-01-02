@@ -399,7 +399,18 @@ private fun CalendarRow(reminder: Reminder) {
         Column(Modifier.weight(1f)) {
             Text(reminder.title, color = Ink, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(4.dp))
-            MutedText(ReminderFormat.timeLabel(reminder.dueAtMillis) + ". " + reminder.detail)
+            val snoozedUntil = reminder.snoozedUntilMillis
+            val snoozeNote = if (!reminder.done && snoozedUntil != null &&
+                snoozedUntil > System.currentTimeMillis()
+            ) {
+                " " + ReminderFormat.snoozedLabel(snoozedUntil) + "."
+            } else {
+                ""
+            }
+            MutedText(
+                ReminderFormat.timeLabel(reminder.dueAtMillis) + ". " +
+                    reminder.detail + snoozeNote
+            )
         }
         ArmedStatus("Armed")
     }

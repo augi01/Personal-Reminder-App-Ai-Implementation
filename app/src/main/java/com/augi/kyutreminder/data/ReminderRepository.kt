@@ -64,10 +64,14 @@ class ReminderRepository(context: Context) {
         return saved
     }
 
-    // Done stops the alarms. Reopening arms them again
-    // if the due time is still in the future.
+    // Done stops the alarms and clears any snooze, so a
+    // finished task never rings again. Reopening arms
+    // them again if the due time is still in the future.
     suspend fun setDone(reminder: Reminder, done: Boolean) {
-        val updated = reminder.copy(done = done)
+        val updated = reminder.copy(
+            done = done,
+            snoozedUntilMillis = if (done) null else reminder.snoozedUntilMillis
+        )
         dao.update(updated)
         if (done) {
             AlarmScheduler.cancelReminder(appContext, reminder.id)
@@ -115,6 +119,25 @@ class ReminderRepository(context: Context) {
     suspend fun markDoneById(id: Long) {
         val reminder = dao.byId(id) ?: return
         setDone(reminder, true)
+    }
+
+    // Snooze tapped on the alarm screen or in the
+    // notification. Saves the next ring time on the task
+    // so Tasks and Home can show it. The alarm itself is
+    // armed by AlarmScheduler.scheduleSnooze, which
+    // returns the same time saved here.
+    suspend fun snoozeById(id: Long, untilMillis: Long) {
+        val reminder = dao.byId(id) ?: return
+        if (reminder.done) return
+        dao.setSnoozedUntil(id, untilMillis)
+    }
+
+    // The snoozed alarm just fired, so the snooze is
+    // spent. Only clears a snooze whose ring time has
+    // arrived, never a fresh one. See ReminderDao.
+    suspend fun clearSnoozeIfFired(id: Long) {
+        // One minute of slack for clock and delivery delay.
+        dao.clearSnoozeIfFired(id, System.currentTimeMillis() + 60_000L)
     }
 
     suspend fun rescheduleAllFuture() {

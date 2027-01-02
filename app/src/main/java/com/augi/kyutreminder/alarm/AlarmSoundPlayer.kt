@@ -31,6 +31,9 @@ object AlarmSoundPlayer {
     // never restarts or doubles.
     private var ringing = false
 
+    // True while a real alarm is ringing right now.
+    fun isRinging(): Boolean = ringing
+
     private val volumeRunnable = object : Runnable {
         override fun run() {
             // Louder every 15 seconds until I act.

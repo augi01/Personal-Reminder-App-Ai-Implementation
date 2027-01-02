@@ -204,6 +204,24 @@ private fun TaskRow(reminder: Reminder, onToggle: () -> Unit, onLongPress: () ->
             MutedText(
                 ReminderFormat.fullLabel(reminder.dueAtMillis) + ". " + reminder.detail
             )
+            // Snoozed tasks say when they ring again, so
+            // snoozing never looks like the task vanished.
+            val snoozedUntil = reminder.snoozedUntilMillis
+            if (!reminder.done && snoozedUntil != null &&
+                snoozedUntil > System.currentTimeMillis()
+            ) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    ReminderFormat.snoozedLabel(snoozedUntil),
+                    color = CoralPink,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(CoralPink.copy(alpha = 0.12f))
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                )
+            }
         }
         Text(
             reminder.category,

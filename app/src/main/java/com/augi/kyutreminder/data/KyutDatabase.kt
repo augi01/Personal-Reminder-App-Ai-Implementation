@@ -8,9 +8,11 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 // The local database file. Version 2 adds sourceEventId
-// for calendar sync. The migration below keeps old data,
-// so my reminders survive the update.
-@Database(entities = [Reminder::class], version = 2, exportSchema = false)
+// for calendar sync. Version 3 adds snoozedUntilMillis
+// so a snoozed task remembers its next ring time. The
+// migrations below keep old data, so my reminders
+// survive the update.
+@Database(entities = [Reminder::class], version = 3, exportSchema = false)
 abstract class KyutDatabase : RoomDatabase() {
 
     abstract fun reminderDao(): ReminderDao
@@ -26,7 +28,7 @@ abstract class KyutDatabase : RoomDatabase() {
                     context.applicationContext,
                     KyutDatabase::class.java,
                     "kyut-reminders.db"
-                ).addMigrations(MIGRATION_1_2).build().also { instance = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { instance = it }
             }
         }
 
@@ -36,6 +38,17 @@ abstract class KyutDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(
                     "ALTER TABLE reminders ADD COLUMN sourceEventId TEXT"
+                )
+            }
+        }
+
+        // Version 2 to 3: add the snooze column. Old rows
+        // get null, which means not snoozed. Room stores
+        // a Long as INTEGER.
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE reminders ADD COLUMN snoozedUntilMillis INTEGER"
                 )
             }
         }

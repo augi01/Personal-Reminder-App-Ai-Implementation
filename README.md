@@ -74,7 +74,7 @@ The files are split by screen and by concern. This keeps the project easier to r
 
 ## Current status
 
-Checkpoint 5 is Google sign in inside the app, so it reads the Kyut Reminders calendar straight from Google instead of waiting for the phone calendar sync. Checkpoint 6 is always on background sync, so new tasks import and arm without opening the app.
+Checkpoint 5 is Google sign in inside the app, so it reads the Kyut Reminders calendar straight from Google instead of waiting for the phone calendar sync. Checkpoint 6 is always on background sync, so new tasks import and arm without opening the app. Checkpoint 7 is the alarm pop-up without the extra banner, quiet status bar early warnings, and snooze updating the task.
 
 Done so far:
 
@@ -102,10 +102,13 @@ Done so far:
 - One time Google Cloud setup is documented in docs/google-signin-setup.md. No client ID or secret is stored in the app
 - Always on background sync toggle in Settings, under More settings, on by default. It shows a quiet watching notification and the last background sync time and result
 - Honest limit: Android and especially Xiaomi and Redmi battery saving can still kill background work. Battery set to Unrestricted and autostart allowed make it reliable. Force stopping the app stops everything until the app is opened again, and no internet means sync waits for the next connection
+- Alarm pop-up only, no banner. The loud notification only launches the alarm screen, then it is swapped for a quiet ongoing note in the shade with Snooze and Done. If the screen cannot open, the loud notification stays so the alarm is never hidden
+- Early warnings 1 day and 1 hour before are status bar only now, no banner and no sound
+- Snoozing updates the task. Tasks and Home show a Snoozed until chip with the next ring time, the snooze survives reboot and sync, and it clears when the alarm rings again or the task is done
 
 Next checkpoints:
 
-- Alarm pop-up without the extra banner, and snooze updating the task
+- Verify pop-up only alarms and snooze on the phone, locked and unlocked
 - Final polish and APK build
 
 ## Notes

@@ -28,6 +28,12 @@ object ReminderFormat {
         return dayLabel(dueAtMillis) + ", " + timeLabel(dueAtMillis)
     }
 
+    // Chip text for a snoozed task, like
+    // "Snoozed until Today, 3:32 PM".
+    fun snoozedLabel(snoozedUntilMillis: Long): String {
+        return "Snoozed until " + fullLabel(snoozedUntilMillis)
+    }
+
     // Two lines for the alarm fact card, like the design.
     fun deadlineCardLabel(dueAtMillis: Long): String {
         return dayLabel(dueAtMillis) + "\n" + timeLabel(dueAtMillis)

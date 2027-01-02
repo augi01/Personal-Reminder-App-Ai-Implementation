@@ -51,7 +51,18 @@ import com.augi.kyutreminder.ui.theme.Peach
 // from the local database.
 @Composable
 fun HomeScreen(reminders: List<Reminder>, onProfileClick: () -> Unit) {
+    // Soonest ring first. A snoozed task rings at its
+    // snooze time, not its original due time.
+    val now = System.currentTimeMillis()
     val upcoming = reminders.filter { !it.done }
+        .sortedBy { reminder ->
+            val snoozedUntil = reminder.snoozedUntilMillis
+            if (snoozedUntil != null && snoozedUntil > now) {
+                snoozedUntil
+            } else {
+                reminder.dueAtMillis
+            }
+        }
     val next = upcoming.firstOrNull()
 
     Column(Modifier.fillMaxSize()) {
@@ -85,7 +96,14 @@ fun HomeScreen(reminders: List<Reminder>, onProfileClick: () -> Unit) {
                     Spacer(Modifier.height(6.dp))
                     MutedText(
                         if (next != null) {
-                            ReminderFormat.fullLabel(next.dueAtMillis) + ". Offline alarm armed."
+                            val snoozedUntil = next.snoozedUntilMillis
+                            if (snoozedUntil != null && snoozedUntil > now) {
+                                ReminderFormat.snoozedLabel(snoozedUntil) +
+                                    ". Offline alarm armed."
+                            } else {
+                                ReminderFormat.fullLabel(next.dueAtMillis) +
+                                    ". Offline alarm armed."
+                            }
                         } else {
                             "Add a reminder and I will guard it offline."
                         }
@@ -146,6 +164,23 @@ private fun UpcomingRow(reminder: Reminder) {
             Text(reminder.title, color = Ink, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(4.dp))
             MutedText(reminder.detail)
+            // Snoozed tasks say when they ring again.
+            val snoozedUntil = reminder.snoozedUntilMillis
+            if (snoozedUntil != null &&
+                snoozedUntil > System.currentTimeMillis()
+            ) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    ReminderFormat.snoozedLabel(snoozedUntil),
+                    color = CoralPink,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(CoralPink.copy(alpha = 0.12f))
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                )
+            }
         }
         Column(horizontalAlignment = Alignment.End) {
             Text(ReminderFormat.dayLabel(reminder.dueAtMillis), color = Ink, style = MaterialTheme.typography.titleMedium)

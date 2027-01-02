@@ -27,8 +27,9 @@ object AlarmScheduler {
     const val EXTRA_OPEN_SCREEN = "extra_open_screen"
     const val EXTRA_CATEGORY = "extra_category"
 
-    // What kind of alarm fired. Full takes over the screen,
-    // heads up is a normal loud notification only.
+    // What kind of alarm fired. Full takes over the screen.
+    // Heads up is the old name for the quiet warning kind:
+    // status bar only now, no banner, no sound.
     const val KIND_FULL = "full"
     const val KIND_HEADS_UP = "heads_up"
 
@@ -68,29 +69,54 @@ object AlarmScheduler {
     }
 
     // Arms everything for one reminder: the due alarm, plus
-    // heads up warnings 1 day and 1 hour before, if those
-    // times are still in the future.
+    // quiet warnings 1 day and 1 hour before, if those
+    // times are still in the future. A snoozed reminder
+    // arms its main alarm at the snooze ring time instead
+    // of the due time, so reboot and sync re-arms keep the
+    // snooze instead of losing it.
     fun scheduleReminder(context: Context, reminder: Reminder) {
         val now = System.currentTimeMillis()
-        if (reminder.done || reminder.dueAtMillis <= now) return
+        if (reminder.done) return
+        val snoozedUntil = reminder.snoozedUntilMillis
+        val snoozeArmed = snoozedUntil != null && snoozedUntil > now
+        if (!snoozeArmed && reminder.dueAtMillis <= now) return
 
         val base = requestBase(reminder.id)
         val deadlineLabel = ReminderFormat.deadlineCardLabel(reminder.dueAtMillis)
 
-        // Main alarm at the due time. Full screen style takes
-        // over the phone, normal style only notifies.
-        scheduleOne(
-            context = context,
-            requestCode = base,
-            triggerAtMillis = reminder.dueAtMillis,
-            reminderId = reminder.id,
-            kind = if (reminder.alarmStyle == STYLE_FULL) KIND_FULL else KIND_HEADS_UP,
-            title = reminder.title,
-            detail = reminder.detail,
-            deadlineLabel = deadlineLabel,
-            snoozeMinutes = 60,
-            category = reminder.category
-        )
+        if (snoozeArmed) {
+            // Snooze ring. Same request code as the due
+            // alarm, full screen like the alarm I snoozed.
+            // snoozedUntil is not null here, checked above.
+            scheduleOne(
+                context = context,
+                requestCode = base,
+                triggerAtMillis = snoozedUntil ?: now,
+                reminderId = reminder.id,
+                kind = KIND_FULL,
+                title = reminder.title,
+                detail = reminder.detail,
+                deadlineLabel = deadlineLabel,
+                snoozeMinutes = 60,
+                category = reminder.category
+            )
+        } else {
+            // Main alarm at the due time. Full screen style
+            // takes over the phone, normal style only puts
+            // a quiet note in the status bar.
+            scheduleOne(
+                context = context,
+                requestCode = base,
+                triggerAtMillis = reminder.dueAtMillis,
+                reminderId = reminder.id,
+                kind = if (reminder.alarmStyle == STYLE_FULL) KIND_FULL else KIND_HEADS_UP,
+                title = reminder.title,
+                detail = reminder.detail,
+                deadlineLabel = deadlineLabel,
+                snoozeMinutes = 60,
+                category = reminder.category
+            )
+        }
 
         // Early warnings, so I start days ahead, not last minute.
         val dayBefore = reminder.dueAtMillis - DAY_MILLIS
@@ -126,12 +152,19 @@ object AlarmScheduler {
 
         NotificationHelper.showArmedNotification(
             context,
-            "Next alarm " + ReminderFormat.fullLabel(reminder.dueAtMillis) + ". " + reminder.title
+            if (snoozeArmed && snoozedUntil != null) {
+                ReminderFormat.snoozedLabel(snoozedUntil) + ". " + reminder.title
+            } else {
+                "Next alarm " + ReminderFormat.fullLabel(reminder.dueAtMillis) +
+                    ". " + reminder.title
+            }
         )
     }
 
     // Snooze puts the same alarm back a little later.
-    // It reuses the due request code so it replaces, not stacks.
+    // It reuses the due request code so it replaces, not
+    // stacks. Returns the ring time so the caller can
+    // save the exact same time on the task.
     fun scheduleSnooze(
         context: Context,
         reminderId: Long,
@@ -140,12 +173,13 @@ object AlarmScheduler {
         deadlineLabel: String,
         snoozeMinutes: Int,
         category: String = "Personal"
-    ) {
+    ): Long {
         val code = if (reminderId == 0L) TEST_REQUEST_CODE else requestBase(reminderId)
+        val triggerAtMillis = System.currentTimeMillis() + snoozeMinutes * 60_000L
         scheduleOne(
             context = context,
             requestCode = code,
-            triggerAtMillis = System.currentTimeMillis() + snoozeMinutes * 60_000L,
+            triggerAtMillis = triggerAtMillis,
             reminderId = reminderId,
             kind = KIND_FULL,
             title = title,
@@ -154,6 +188,7 @@ object AlarmScheduler {
             snoozeMinutes = snoozeMinutes,
             category = category
         )
+        return triggerAtMillis
     }
 
     // Cancels the due alarm and both early warnings.

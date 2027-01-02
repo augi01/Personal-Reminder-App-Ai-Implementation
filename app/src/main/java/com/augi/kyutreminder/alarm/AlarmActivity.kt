@@ -45,6 +45,22 @@ class AlarmActivity : ComponentActivity() {
         // path where the screen opened from the notification.
         AlarmSoundPlayer.start(this)
 
+        // Pop-up only, no banner. This screen is showing
+        // now, so swap the loud launcher notification for
+        // the quiet ongoing one. The service does the swap
+        // when it owns the notification, otherwise post the
+        // quiet version directly under the same id.
+        val swapped = AlarmService.quietNotification(
+            this, reminderId, title, detail,
+            deadlineLabel, snoozeMinutes, category
+        )
+        if (!swapped) {
+            NotificationHelper.downgradeAlarmNotification(
+                this, reminderId, title, detail,
+                deadlineLabel, snoozeMinutes, category
+            )
+        }
+
         setContent {
             KyutReminderTheme {
                 AlarmScreen(
@@ -127,7 +143,7 @@ class AlarmActivity : ComponentActivity() {
         AlarmService.stop(this)
         AlarmSoundPlayer.stop()
         NotificationHelper.cancelAlarmNotification(this)
-        AlarmScheduler.scheduleSnooze(
+        val untilMillis = AlarmScheduler.scheduleSnooze(
             context = this,
             reminderId = reminderId,
             title = title,
@@ -136,6 +152,15 @@ class AlarmActivity : ComponentActivity() {
             snoozeMinutes = snoozeMinutes,
             category = category
         )
+        if (reminderId != 0L) {
+            // Save the ring time on the task so Tasks and
+            // Home show "Snoozed until" and a reboot keeps
+            // the snooze armed.
+            CoroutineScope(Dispatchers.IO).launch {
+                ReminderRepository(this@AlarmActivity)
+                    .snoozeById(reminderId, untilMillis)
+            }
+        }
         // Small delay so the snoozed toast is seen first.
         handler.postDelayed({ finish() }, 900L)
     }
