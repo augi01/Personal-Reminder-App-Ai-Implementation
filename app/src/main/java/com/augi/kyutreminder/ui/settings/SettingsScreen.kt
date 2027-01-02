@@ -67,9 +67,8 @@ import com.augi.kyutreminder.alarm.AlarmScheduler
 import com.augi.kyutreminder.alarm.AlarmSoundPlayer
 import com.augi.kyutreminder.alarm.NotificationHelper
 import com.augi.kyutreminder.sync.CalendarSync
+import com.augi.kyutreminder.sync.CalendarSyncWorker
 import com.augi.kyutreminder.sync.GoogleAuth
-import com.augi.kyutreminder.sync.CalendarSync
-import com.augi.kyutreminder.sync.GoogleAuthWorker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
