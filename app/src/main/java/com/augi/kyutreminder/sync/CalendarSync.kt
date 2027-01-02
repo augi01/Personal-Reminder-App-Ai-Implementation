@@ -40,8 +40,6 @@ object CalendarSync {
 
     private const val PREFS = "kyut_sync"
     private const val KEY_LAST_SYNC = "last_sync_millis"
-    private const val KEY_CALENDAR_NAME = "calendar_name"
-    private const val KEY_CALENDAR_SYNC_ON = "calendar_sync_on"
     private const val KEY_CALENDAR_DIAGNOSTICS = "calendar_diagnostics"
     private const val KEY_TOMBSTONES = "removed_source_event_ids"
     private const val WINDOW_DAYS = 60L
@@ -160,17 +158,6 @@ object CalendarSync {
     fun lastSyncMillis(context: Context): Long {
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getLong(KEY_LAST_SYNC, 0L)
-    }
-
-    fun lastCalendarName(context: Context): String? {
-        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(KEY_CALENDAR_NAME, null)
-    }
-
-    // Was sync on for the matched calendar at last sync.
-    fun lastCalendarSyncOn(context: Context): Boolean {
-        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getBoolean(KEY_CALENDAR_SYNC_ON, false)
     }
 
     // One calendar the phone calendar storage knows about.
@@ -314,7 +301,7 @@ object CalendarSync {
 
         val calendar = matchedCalendar(appContext)
         if (calendar == null) {
-            saveSyncState(appContext, null, false)
+            saveSyncState(appContext)
             return@withContext SyncResult(true, false, null, 0, 0, 0)
         }
         // Even with sync events off, read what is already
@@ -421,7 +408,7 @@ object CalendarSync {
             }
         }
 
-        saveSyncState(appContext, calendarName, syncEvents)
+        saveSyncState(appContext)
         SyncResult(
             true, true, calendarName, imported, updated, removed,
             newReminders = newReminders
@@ -449,16 +436,10 @@ object CalendarSync {
             old.alarmStyle != new.alarmStyle
     }
 
-    fun saveSyncState(
-        context: Context,
-        calendarName: String?,
-        syncEvents: Boolean
-    ) {
+    fun saveSyncState(context: Context) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit()
             .putLong(KEY_LAST_SYNC, System.currentTimeMillis())
-            .putString(KEY_CALENDAR_NAME, calendarName)
-            .putBoolean(KEY_CALENDAR_SYNC_ON, syncEvents)
             .apply()
     }
 

@@ -28,7 +28,7 @@ I still review and submit my own school work. The app does not submit anything f
 - Toast messages that drop from the top of the screen
 - Icon only bottom navigation with Add in the center
 - Clean glass style design with pink and lavender colors
-- Kyut mascot launcher icon, adaptive icon with a big mascot face on a pink tile, shown in MIUI notification cards as the app icon
+- Kyut mascot launcher icon from a PNG logo added with Android Studio Image Asset, shown on the home screen and as the app icon in notification cards
 - Kyut mascot notification small icon, monochrome silhouette, no duplicate large icon tile
 
 ## Tech stack
@@ -122,3 +122,7 @@ This app is made for my personal use. It is not a school submission system and i
 More settings is four aligned glass cards with short hints instead of long paragraphs. Picking a date or time in Add reminder uses in-app pickers that match the rest of the app, on a nearly opaque sheet with a dim scrim and exact minutes from 00 to 59.
 
 Custom alarm songs play to the end before repeating. Imported sound files are copied into the app, so the original file can be deleted safely.
+
+## App icon
+
+The launcher logo is a PNG added with Android Studio Image Asset. Right click res, choose New, then Image Asset, pick the kyut PNG, keep the name ic_launcher, and finish. Studio generates the mipmap sizes and adaptive icon files. Commit those generated files from the laptop. The notification card uses this app icon on the left. The small status bar icon stays a simple silhouette because Android tints small icons.

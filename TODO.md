@@ -54,3 +54,11 @@ Saved 2027-01-01 evening. Augi closed his laptop; fix these next session before 
 - Mascot foreground redrawn big: face x 24 to 84, y 31 to 84 on the 108 canvas, gold horn above it, larger eyes and cheeks, so kyut fills the tile and reads clearly at card size.
 - Removed setLargeIcon from every notification and deleted the kyutLargeIcon helper, so the duplicate pink tile on the right of the card is gone. Small icon stays the kyut silhouette.
 - Verify on the phone after reinstall: left icon in notification cards and home screen show the big kyut face on pink, no robot, no right-side pink tile.
+
+## Icon PNG cleanup (2027-01-02)
+- Augi will add the kyut logo PNG through Android Studio Image Asset: right click res, New, Image Asset, choose the PNG, name ic_launcher, finish, then commit the generated mipmap files from his laptop.
+- Removed unused layer list drawables res/drawable/ic_launcher.xml and ic_launcher_round.xml locally. Parent should delete those two paths remotely.
+- Kept the current adaptive icon files as a placeholder so the project still builds before Image Asset runs. Image Asset overwrites them. Manifest stays icon @mipmap/ic_launcher and roundIcon @mipmap/ic_launcher_round.
+- Kept res/drawable/ic_notification_kyut.xml. Small notification icons must be a simple silhouette because Android tints them. The PNG app icon is what shows on the home screen and on the left of notification cards.
+- Code tidy with no behavior change: removed dead cancelArmedNotification, lastCalendarName, and lastCalendarSyncOn helpers, and simplified saveSyncState to only save the last sync time.
+- Verify after Image Asset and reinstall: home screen logo is the PNG, notification card left icon is the PNG, no duplicate tile on the right.

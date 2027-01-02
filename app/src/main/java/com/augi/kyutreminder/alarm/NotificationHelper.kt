@@ -358,11 +358,6 @@ object NotificationHelper {
         manager.cancel(NOTIF_ID_ALARM)
     }
 
-    fun cancelArmedNotification(context: Context) {
-        val manager = context.getSystemService(NotificationManager::class.java) ?: return
-        manager.cancel(NOTIF_ID_ARMED)
-    }
-
     // True if notifications are allowed for this app.
     fun notificationsEnabled(context: Context): Boolean {
         return NotificationManagerCompat.from(context).areNotificationsEnabled()

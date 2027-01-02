@@ -77,7 +77,7 @@ object GoogleCalendarSync {
             // Signed in, but no Kyut Reminders calendar on
             // this account. Either kyut has not created it
             // yet, or I signed in with the wrong account.
-            CalendarSync.saveSyncState(context, null, false)
+            CalendarSync.saveSyncState(context)
             return CalendarSync.SyncResult(
                 permissionGranted = true,
                 calendarFound = false,
