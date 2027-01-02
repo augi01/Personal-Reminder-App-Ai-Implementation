@@ -51,6 +51,14 @@ object CalendarSync {
     // Source is "google" for the API path, "phone" for the
     // provider fallback. NeedsSignIn tells Settings the
     // Google sign in expired and I should sign in again.
+    // One reminder that was brand new in this sync run.
+    // Background sync uses this to post one quiet note.
+    // Updates and removals never notify, only new ones.
+    data class NewReminder(
+        val title: String,
+        val category: String
+    )
+
     data class SyncResult(
         val permissionGranted: Boolean,
         val calendarFound: Boolean,
@@ -59,7 +67,8 @@ object CalendarSync {
         val updated: Int,
         val removed: Int,
         val source: String = "phone",
-        val needsSignIn: Boolean = false
+        val needsSignIn: Boolean = false,
+        val newReminders: List<NewReminder> = emptyList()
     )
 
     fun hasPermission(context: Context): Boolean {
@@ -333,6 +342,7 @@ object CalendarSync {
         var imported = 0
         var updated = 0
         var removed = 0
+        val newReminders = mutableListOf<NewReminder>()
         val seenIds = HashSet<String>()
         val removedIds = tombstones(appContext)
 
@@ -361,6 +371,7 @@ object CalendarSync {
                 val id = dao.insert(event)
                 AlarmScheduler.scheduleReminder(appContext, event.copy(id = id))
                 imported++
+                newReminders.add(NewReminder(event.title, event.category))
             } else if (existing.done) {
                 // Already done on the phone. Do not bring it back,
                 // even if the calendar event is still there.
@@ -411,7 +422,10 @@ object CalendarSync {
         }
 
         saveSyncState(appContext, calendarName, syncEvents)
-        SyncResult(true, true, calendarName, imported, updated, removed)
+        SyncResult(
+            true, true, calendarName, imported, updated, removed,
+            newReminders = newReminders
+        )
     }
 
     // Finds the imported row for the same calendar event

@@ -36,9 +36,11 @@ object NotificationHelper {
     const val CHANNEL_ALARM_RINGING = "alarm_ringing"
     const val CHANNEL_WARNINGS = "warnings"
     const val CHANNEL_ARMED = "armed"
+    const val CHANNEL_NEW_REMINDERS = "new_reminders"
     const val NOTIF_ID_ALARM = 1001
     const val NOTIF_ID_ARMED = 1002
     const val NOTIF_ID_WARNING_BASE = 4000
+    const val NOTIF_ID_NEW_REMINDERS = 1004
 
     // Channels must exist before posting. Safe to call many times.
     fun ensureChannels(context: Context) {
@@ -92,6 +94,20 @@ object NotificationHelper {
             lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
         }
         manager.createNotificationChannel(warnings)
+
+        // Brand new reminders found by background sync.
+        // This is the one sync note worth showing. Quiet
+        // status bar only, no banner, no sound. Sync runs
+        // with nothing new post nothing at all.
+        val newReminders = NotificationChannel(
+            CHANNEL_NEW_REMINDERS,
+            "New reminders",
+            NotificationManager.IMPORTANCE_LOW
+        ).apply {
+            description = "Quiet note when a new reminder arrives"
+            lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
+        }
+        manager.createNotificationChannel(newReminders)
     }
 
     // The loud one. Full screen intent opens the alarm screen
@@ -273,11 +289,68 @@ object NotificationHelper {
             .setContentTitle("Kyut Reminder")
             .setContentText(text)
             .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setColor(0xFFFF4D7E.toInt())
+            .setSilent(true)
+            .setOnlyAlertOnce(true)
             .setOngoing(true)
             .setContentIntent(openApp)
             .build()
 
         manager.notify(NOTIF_ID_ARMED, notification)
+    }
+
+    // One quiet note when background sync imported brand
+    // new reminders. Called only from background paths
+    // (watcher service, wake chain, WorkManager), never
+    // from app open or manual Sync now, and never when
+    // nothing new arrived. Tap opens Tasks.
+    fun showNewRemindersNotification(
+        context: Context,
+        newReminders: List<Pair<String, String>>
+    ) {
+        if (newReminders.isEmpty()) return
+        ensureChannels(context)
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+
+        val openTasks = PendingIntent.getActivity(
+            context,
+            2200,
+            Intent(context, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                putExtra(AlarmScheduler.EXTRA_OPEN_SCREEN, AlarmScheduler.OPEN_TASKS)
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val first = newReminders.first()
+        val title = if (newReminders.size == 1) {
+            "New reminder, sir: " + first.first
+        } else {
+            newReminders.size.toString() + " new reminders, sir"
+        }
+        val text = if (newReminders.size == 1) {
+            first.second + " reminder is set on this phone."
+        } else {
+            newReminders.joinToString(", ") { it.first }
+        }
+
+        val notification = NotificationCompat.Builder(context, CHANNEL_NEW_REMINDERS)
+            .setSmallIcon(R.drawable.ic_notification_kyut)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setColor(categoryColorInt(first.second))
+            .setSubText(first.second)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setSilent(true)
+            .setOnlyAlertOnce(true)
+            .setAutoCancel(true)
+            .setContentIntent(openTasks)
+            .build()
+
+        manager.notify(NOTIF_ID_NEW_REMINDERS, notification)
     }
 
     fun cancelAlarmNotification(context: Context) {

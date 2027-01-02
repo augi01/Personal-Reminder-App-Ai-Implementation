@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.PowerManager
+import com.augi.kyutreminder.alarm.NotificationHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -58,6 +59,10 @@ class SyncWakeReceiver : BroadcastReceiver() {
                             result.removed + " removed"
                     }
                     SyncWatcher.saveBackgroundResult(appContext, text)
+                    NotificationHelper.showNewRemindersNotification(
+                        appContext,
+                        result.newReminders.map { it.title to it.category }
+                    )
                 } else {
                     SyncWatcher.saveBackgroundResult(
                         appContext, "offline, waiting"

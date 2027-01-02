@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Solid tile color behind the mascot. A plain color is
+     used instead of a gradient shape because some launchers
+     (MIUI) fail to render the gradient and fall back to the
+     default Android icon. -->
+<resources>
+    <color name="ic_launcher_background">#FFD6E7</color>
+</resources>

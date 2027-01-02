@@ -12,6 +12,7 @@ import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import com.augi.kyutreminder.MainActivity
 import com.augi.kyutreminder.R
+import com.augi.kyutreminder.alarm.NotificationHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -24,8 +25,11 @@ import kotlinx.coroutines.launch
 // Quiet foreground service that keeps background sync
 // alive. It polls Google every 2 minutes so a task kyut
 // writes imports and arms its alarm without the app
-// being opened. The notification is silent and low
-// importance. It only says kyut is watching.
+// being opened. Android requires a notification for a
+// foreground service, so there is one, but it is truly
+// silent: minimum importance, no lock screen, posted
+// once and never re-alerting on poll or restart ticks.
+// The only sync note that shows is a brand new reminder.
 //
 // Service type is specialUse. The dataSync type looks
 // like the match, but Android 15 caps dataSync at 6
@@ -71,6 +75,8 @@ class SyncWatcherService : Service() {
     }
 
     override fun onDestroy() {
+        notificationPosted = false
+        cachedNotification = null
         pollJob?.cancel()
         scope.cancel()
         super.onDestroy()
@@ -125,6 +131,12 @@ class SyncWatcherService : Service() {
                     result.removed + " removed"
             }
             SyncWatcher.saveBackgroundResult(this, text)
+            // Important only: one quiet note for brand new
+            // reminders. Nothing new means no notification.
+            NotificationHelper.showNewRemindersNotification(
+                this,
+                result.newReminders.map { it.title to it.category }
+            )
             !result.needsSignIn
         } catch (e: Exception) {
             SyncWatcher.saveBackgroundResult(this, "sync failed, retrying")
@@ -133,7 +145,14 @@ class SyncWatcherService : Service() {
     }
 
     private fun startForegroundWithNotification() {
-        val notification = buildNotification()
+        // Post once per service life. Wake chain restarts
+        // and poll ticks reuse the same silent notification
+        // object, and onlyAlertOnce plus silent means the
+        // re-call Android requires never pops or sounds.
+        val notification = cachedNotification ?: buildNotification().also {
+            cachedNotification = it
+            notificationPosted = true
+        }
         try {
             if (Build.VERSION.SDK_INT >= 34) {
                 startForeground(
@@ -154,13 +173,20 @@ class SyncWatcherService : Service() {
     private fun buildNotification(): Notification {
         val manager = getSystemService(NotificationManager::class.java)
         if (manager != null) {
+            // New channel id on purpose. The old sync_watcher
+            // channel was created before these quiet settings
+            // and Android keeps the importance a channel was
+            // born with, so it could still pop up. Delete the
+            // old one and start clean at minimum importance.
+            manager.deleteNotificationChannel("sync_watcher")
             val channel = NotificationChannel(
                 CHANNEL_WATCHER,
                 "Background sync",
                 NotificationManager.IMPORTANCE_MIN
             ).apply {
-                description = "Quiet note while background sync is active"
+                description = "Silent note while background sync is active"
                 setShowBadge(false)
+                lockscreenVisibility = Notification.VISIBILITY_SECRET
             }
             manager.createNotificationChannel(channel)
         }
@@ -181,6 +207,10 @@ class SyncWatcherService : Service() {
             .setContentText("New reminders sync automatically.")
             .setPriority(NotificationCompat.PRIORITY_MIN)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setColor(0xFFFF4D7E.toInt())
+            .setSilent(true)
+            .setOnlyAlertOnce(true)
+            .setVisibility(NotificationCompat.VISIBILITY_SECRET)
             .setOngoing(true)
             .setShowWhen(false)
             .setContentIntent(openApp)
@@ -191,6 +221,15 @@ class SyncWatcherService : Service() {
         // Distinct from alarm ids 1001, 1002, and the
         // heads up base 4000 in NotificationHelper.
         const val NOTIF_ID_WATCHER = 1003
-        const val CHANNEL_WATCHER = "sync_watcher"
+        const val CHANNEL_WATCHER = "sync_watcher_quiet"
+
+        // True while the silent watcher note is posted.
+        // Reset when the service is destroyed.
+        @Volatile
+        var notificationPosted = false
+            private set
+
+        @Volatile
+        private var cachedNotification: Notification? = null
     }
 }
