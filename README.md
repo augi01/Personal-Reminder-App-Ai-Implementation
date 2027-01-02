@@ -28,8 +28,8 @@ I still review and submit my own school work. The app does not submit anything f
 - Toast messages that drop from the top of the screen
 - Icon only bottom navigation with Add in the center
 - Clean glass style design with pink and lavender colors
-- Kyut mascot launcher icon, adaptive vector icon centered in the safe zone
-- Kyut mascot notification icon, monochrome silhouette for the status bar and lock screen
+- Kyut mascot launcher icon, plain layer list drawable so MIUI renders it instead of the default Android icon
+- Kyut mascot notification icons, monochrome silhouette small icon plus the mascot large icon in notification cards
 
 ## Tech stack
 

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Plain layer list launcher icon. MIUI did not render
+     the adaptive mipmap icon and fell back to the default
+     Android robot in notification cards. A normal drawable
+     is the simplest icon form, so there is nothing special
+     for the launcher to ignore. Pink rounded tile behind,
+     kyut mascot inset in front. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="#FFD6E7" />
+            <corners android:radius="24dp" />
+        </shape>
+    </item>
+    <item
+        android:left="18%"
+        android:top="18%"
+        android:right="18%"
+        android:bottom="18%"
+        android:drawable="@drawable/ic_launcher_foreground" />
+</layer-list>
